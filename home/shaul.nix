@@ -245,6 +245,17 @@ in
     command = "${config.shaulos.keys.guidePackage}/bin/keys-guide";
   };
 
+  xdg.configFile."powerdevilrc".text = ''
+    [AC][SuspendAndShutdown]
+    LidAction=0
+
+    [Battery][SuspendAndShutdown]
+    LidAction=0
+
+    [LowBattery][SuspendAndShutdown]
+    LidAction=0
+  '';
+
   # Applications moved to ../modules/home/toolkit.nix. What was here was an
   # `if study then [ … ] else [ … ]` describing itself as "a different list, not
   # a subset" — and four of the five entries on the study side were already in

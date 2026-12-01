@@ -252,6 +252,11 @@ gc:
     sudo nix-collect-garbage --delete-older-than 14d
     nix-collect-garbage --delete-older-than 14d
 
+# Delete all old generations and keep only the current one (same as ~/clean)
+clean:
+    sudo nix-collect-garbage -d
+    sudo /run/current-system/bin/switch-to-configuration boot
+
 # Regenerate combined.txt (a single-file dump of all sources, e.g. to paste)
 bundle:
     find . -name '*.nix' -not -path './.git/*' -exec sh -c 'echo "===== $1 ====="; cat "$1"; echo' _ {} \; > combined.txt
