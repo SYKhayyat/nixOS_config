@@ -24,6 +24,7 @@
 # package set and is the one place the flag subtracts from.
 {
   config,
+  lib,
   ...
 }:
 
@@ -245,16 +246,24 @@ in
     command = "${config.shaulos.keys.guidePackage}/bin/keys-guide";
   };
 
-  xdg.configFile."powerdevilrc".text = ''
-    [AC][SuspendAndShutdown]
-    LidAction=0
-
-    [Battery][SuspendAndShutdown]
-    LidAction=0
-
-    [LowBattery][SuspendAndShutdown]
-    LidAction=0
-  '';
+  # PowerDevil rewrites `powerdevilrc` at runtime (every settings change and
+  # power event), so it cannot be a read-only home-manager store symlink the way
+  # `xdg.configFile` makes one: the daemon opens it for writing, follows the
+  # link into the read-only store and fails with EROFS, which takes the whole
+  # home-manager activation down with it. Seed a real, writable file instead —
+  # only when absent, so a later change made in KDE's System Settings is not
+  # clobbered on the next switch.
+  home.activation.powerdevilNoLidSuspend =
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      _pd_rc="${config.home.homeDirectory}/.config/powerdevilrc"
+      if [ ! -e "$_pd_rc" ]; then
+        run mkdir -p "${config.home.homeDirectory}/.config"
+        printf '%s\n' \
+          '[AC][SuspendAndShutdown]' 'LidAction=0' "" \
+          '[Battery][SuspendAndShutdown]' 'LidAction=0' "" \
+          '[LowBattery][SuspendAndShutdown]' 'LidAction=0' > "$_pd_rc"
+      fi
+    '';
 
   # Applications moved to ../modules/home/toolkit.nix. What was here was an
   # `if study then [ … ] else [ … ]` describing itself as "a different list, not
