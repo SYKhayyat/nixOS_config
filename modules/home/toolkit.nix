@@ -29,6 +29,20 @@ let
 
   inherit (osConfig.shaulos) study;
 
+  # The youtube.com/shorts hard-block, as a uBlock Origin network filter (one
+  # line, because a uBO list is newline-delimited and one rule is all this is).
+  # `||youtube.com/shorts` matches the shorts feed and every path under it, on
+  # youtube.com and m.youtube.com, while leaving /watch, the home page, and
+  # music.youtube.com alone — which is the whole reason this cannot be a
+  # dnsmasq entry: it is a path, not a host. Pushed to uBlock as its
+  # `adminSettings.userFilters` ("My filters") by policy below, identically on
+  # Firefox and Chromium, so it is not a per-profile click to reapply.
+  shortsFilters = builtins.concatStringsSep "\n" [
+    "||youtube.com/shorts"
+    "youtube.com##ytd-reel-shelf-renderer" # the Shorts shelves in the feed
+    "youtube.com##ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts])"
+  ];
+
   always = with pkgs; [
     # ── Search ────────────────────────────────────────────────────────────
     fd
@@ -181,9 +195,60 @@ in
         # tab, so clicking a tab previews it but never switches to it. Disabling
         # the preview removes the popup and the click goes to the tab.
         "browser.tabs.hoverPreview.enabled" = false;
+
+        # DNS-over-HTTPS OFF. The distraction block (../system/network.nix) is a
+        # DNS answer from dnsmasq; a browser that resolves over DoH talks to its
+        # own provider and never sees that answer, silently defeating the block.
+        # 5 = "off, do not use TRR" — not 0 ("default"), which may still be
+        # self-enabled into DoH. The DNSOverHTTPS policy below pins it against
+        # the UI; this is the about:config half of the same decision.
+        "network.trr.mode" = 5;
+      };
+    };
+
+    # Policies — install uBlock Origin, pin DoH off, and hand uBlock the Shorts
+    # filter without a single click in its dashboard. One block because these
+    # are one decision: a browser that both runs the content filter and
+    # resolves only through dnsmasq, so the DNS block holds.
+    policies = {
+      # Install uBlock and keep it installed (force_installed, from AMO).
+      ExtensionSettings = {
+        "u0ad0dlnbpafiamejdnhcphjbkeiagm" = {
+          installation_mode = "force_installed";
+          update_url =
+            "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi";
+        };
+      };
+
+      # uBlock has no Firefox policy of its own; the portable lever it does read
+      # is `adminSettings` from extension managed storage, which the `3rdParty`
+      # policy hands a managed-storage manifest to. `userFilters` is uBlock's
+      # "My filters" contents — see `shortsFilters` at the top of this file.
+      "3rdParty" = {
+        Extensions = {
+          "u0ad0dlnbpafiamejdnhcphjbkeiagm" = {
+            adminSettings = {
+              userFilters = shortsFilters;
+            };
+          };
+        };
+      };
+
+      # DoH policy: turn every Firefox DoH path off so network.trr.mode above is
+      # a belt to this policy's braces. `techniques` empty + enabled=false =
+      # never use DoH; `lock` stops the UI re-enabling it.
+      DNSOverHTTPS = {
+        enabled = false;
+        lock = true;
       };
     };
   };
+
+  # Chromium-family policy (uBlock install, DoH off) is NOT here: home-manager's
+  # `programs.chromium` cannot set extensions on Google Chrome and has no policy
+  # surface, so it lives in the NixOS module `../system/network.nix` beside the
+  # dnsmasq block it serves. The Firefox policies just above are the Firefox
+  # half of the same intent.
 
   stylix.targets.firefox.profileNames = [ myConfig.username ];
 }

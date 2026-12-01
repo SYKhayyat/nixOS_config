@@ -4,8 +4,125 @@
 # can decline the whole stack by not importing it.
 _:
 
+let
+  # ── Distraction block, enforced at DNS ───────────────────────────────────
+  #
+  # DNS cannot filter a URL path, only names, so this is the set of whole sites
+  # to make vanish; YouTube Shorts is a browser filter (toolkit.nix) because it
+  # shares a name with the YouTube you keep. An entry is the apex domain; the
+  # `address` form below (`/.domain/`) blocks the apex AND every subdomain —
+  # `www.reddit.com`, `old.reddit.com`, `m.reddit.com` with one line — and with
+  # no IP after it dnsmasq answers NXDOMAIN, so the browser fails instantly as
+  # if the site did not exist (no connection attempt, no captive-portal spin).
+  #
+  # Deliberately NOT here: youtube.com / youtu.be / music.youtube.com / the
+  # Google CDNs YouTube needs (googlevideo, ytimg, gstatic, googleapis) — that
+  # is the one video site kept; and LinkedIn, Substack, Medium — the "aggressive"
+  # fence stops at distraction, not at anything you might actually use.
+  blockedSites = [
+    # Social (LinkedIn kept on purpose — jobs/networking)
+    "twitter.com"
+    "x.com"
+    "t.co"
+    "instagram.com"
+    "facebook.com"
+    "tiktok.com"
+    "threads.net"
+    "bsky.app"
+
+    # News — all of it, not just front pages
+    "cnn.com"
+    "foxnews.com"
+    "nytimes.com"
+    "washingtonpost.com"
+    "wsj.com"
+    "bbc.com"
+    "bbc.co.uk"
+    "nbcnews.com"
+    "cbsnews.com"
+    "go.com" # Disney/ABC (also espn.go.com)
+    "usatoday.com"
+    "nypost.com"
+    "huffpost.com"
+    "dailymail.co.uk"
+    "theguardian.com"
+    "reuters.com"
+    "apnews.com"
+    "politico.com"
+    "axios.com"
+    "npr.org"
+    "bloomberg.com"
+    "forbes.com"
+    "businessinsider.com"
+    "drudgereport.com"
+    "vox.com"
+    "theverge.com"
+    "techcrunch.com"
+    "arstechnica.com"
+    "wired.com"
+    "engadget.com"
+    "gizmodo.com"
+    "mashable.com"
+    "buzzfeed.com"
+    "vice.com"
+    "ycombinator.com" # Hacker News
+    "economist.com"
+    "ft.com"
+    "time.com"
+
+    # Content mills / image-slop
+    "quora.com"
+    "imgur.com"
+    "9gag.com"
+    "tumblr.com"
+
+    # Video (YouTube is the exception and is kept)
+    "twitch.tv"
+    "netflix.com"
+  ];
+in
+
+
 {
   networking.networkmanager.enable = true;
+
+  # Let NetworkManager hand DNS to dnsmasq instead of writing upstream servers
+  # into resolv.conf itself. Without this NM manages resolv.conf on every
+  # connect and the block below is bypassed (the nameservers change under it).
+  networking.networkmanager.dns = "dnsmasq";
+
+  # The distraction block. `resolveLocalQueries` (the default) is what makes
+  # this the machine's resolver at all: on it, nixpkgs sets
+  # `networking.nameservers = 127.0.0.1` and tells resolvconf to point at
+  # dnsmasq, and dnsmasq resolves everything else upstream via the `resolv-file`
+  # NetworkManager feeds it. Each `address = "/domain/"` (no IP) is one
+  # NXDOMAIN for that domain and all of its subdomains; see `blockedSites`.
+  services.dnsmasq = {
+    enable = true;
+    settings = {
+      address = map (site: "/${site}/") blockedSites;
+    };
+  };
+
+  # The Chromium half of the browser settings the DNS block depends on: DoH off
+  # (a profile that resolves over DoH bypasses dnsmasq and the block with it)
+  # and uBlock Origin force-installed over the whole family. This lives here and
+  # not in home because home-manager's `programs.chromium` cannot install
+  # extensions on Google Chrome and carries no policy surface; this NixOS module
+  # writes `opt/chrome`, `chromium` and `brave` managed policies directly. The
+  # Firefox half — uBlock, DoH off, and the YouTube Shorts filter — is in
+  # ../home/toolkit.nix, beside the Firefox profile it configures.
+  programs.chromium = {
+    enable = true;
+    extensions = [
+      "cjpalhdlnbpafiamejdnhcphjbkeiagm" # uBlock Origin, from the Chrome Web Store
+    ];
+    extraOpts = {
+      # DoH off on every profile, set where the UI can read but not casually
+      # undo it. "off" = never use Secure DNS.
+      DnsOverHttpsMode = "off";
+    };
+  };
 
   # Keep Wi-Fi powered up always. NetworkManager's default `wifi.powersave`
   # lets the adapter sleep on idle, which drops the connection while you walk
