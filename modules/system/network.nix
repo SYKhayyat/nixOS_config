@@ -20,6 +20,9 @@ let
   # is the one video site kept; and LinkedIn, Substack, Medium — the "aggressive"
   # fence stops at distraction, not at anything you might actually use.
   blockedSites = [
+    # Reddit — the one that started all this
+    "reddit.com"
+
     # Social (LinkedIn kept on purpose — jobs/networking)
     "twitter.com"
     "x.com"
