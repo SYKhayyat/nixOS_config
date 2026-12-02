@@ -86,17 +86,31 @@ in
 {
   networking.networkmanager.enable = true;
 
-  # Let NetworkManager hand DNS to dnsmasq instead of writing upstream servers
-  # into resolv.conf itself. Without this NM manages resolv.conf on every
-  # connect and the block below is bypassed (the nameservers change under it).
-  networking.networkmanager.dns = "dnsmasq";
-
+  # NetworkManager is left at its default DNS mode ON PURPOSE — do NOT set
+  # `networking.networkmanager.dns = "dnsmasq"` here.
+  #
+  # The first attempt did, and it took the machine's DNS down completely. In
+  # that mode NM stops writing the DHCP servers it discovers into resolvconf and
+  # expects dnsmasq to already be the sole resolver — but dnsmasq learns its
+  # upstream from `/etc/dnsmasq-resolv.conf`, which resolvconf fills from NM's
+  # servers. With NM in "dnsmasq" mode that file is empty, so dnsmasq came up
+  # with "no servers found in /etc/dnsmasq-resolv.conf, will retry": the
+  # blocked names 404'd as intended, and *every other name* had nowhere to go.
+  # A circular hand-off: NM wanted dnsmasq to answer, dnsmasq wanted NM to say
+  # who to ask.
+  #
+  # Leaving NM in `default` mode breaks the circle and is the whole fix. NM
+  # writes this wifi's DHCP servers into resolvconf on every connect; resolvconf
+  # mirrors them into `/etc/dnsmasq-resolv.conf` (a subscriberFile below) and
+  # prepends `127.0.0.1` to resolv.conf; dnsmasq answers the blocked names
+  # itself and forwards the rest to whatever servers *this* network provided.
+  # No fixed upstream is named anywhere, so it follows you between networks.
+  #
   # The distraction block. `resolveLocalQueries` (the default) is what makes
-  # this the machine's resolver at all: on it, nixpkgs sets
-  # `networking.nameservers = 127.0.0.1` and tells resolvconf to point at
-  # dnsmasq, and dnsmasq resolves everything else upstream via the `resolv-file`
-  # NetworkManager feeds it. Each `address = "/domain/"` (no IP) is one
-  # NXDOMAIN for that domain and all of its subdomains; see `blockedSites`.
+  # dnsmasq the machine's first resolver at all: on it, nixpkgs prepends
+  # 127.0.0.1 to resolv.conf and wires the resolvconf subscriber above. Each
+  # `address = "/domain/"` (no IP) is one NXDOMAIN for that domain and all of
+  # its subdomains; see `blockedSites`.
   services.dnsmasq = {
     enable = true;
     settings = {
