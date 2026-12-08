@@ -76,13 +76,13 @@
 
 stdenv.mkDerivation {
   pname = "omnirush-gui";
-  version = "4.0.2";
+  version = "4.1.5";
 
   src = fetchurl {
-    url = "https://github.com/omnirush-ai/omnirush-gui/releases/download/v4.0.2/omnirush-linux-amd64-4.0.2.deb";
+    url = "https://github.com/omnirush-ai/omnirush-gui/releases/download/v4.1.5/omnirush-linux-amd64-4.1.5.deb";
     # From the release's own SHA256SUMS.txt:
-    #   504d7e78beadb20ce5f8cd338419dd3e9638f7cae18e54b41355c602e89769f7
-    hash = "sha256-UE1+eL6tsgzl+M0zhBndPpY498rhjlS0E1XGAuiXafc=";
+    #   ae0654a4ea2b6c44e0f83b5e6878af96f9c1f25fca403a2265a8a94c98959f4e
+    hash = "sha256-rgZUpOorbETg+DteaHivlvnB8l/KQDoiZaipTJiVn04=";
   };
 
   nativeBuildInputs = [
