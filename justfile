@@ -18,20 +18,21 @@ default:
 # nixos-rebuild does not parse this flag itself; it forwards what it does not
 # recognise to `nix build`.
 #
-# The other thing these recipes may touch is the two OmniRush pins in
-# packages/, and that is deliberate — see `_omnirush-bump` below for why the
-# refresh lives here and not in the flake.
+# The other things these recipes may touch are the OmniRush pins in
+# packages/omnirush*.nix and the blocklist pins in packages/blocklists.nix, and
+# that is deliberate — see `_omnirush-bump` and `_blocklist-bump` below for why
+# the refresh lives here and not in the flake.
 
 # Rebuild and switch the running system
-switch: _omnirush-bump
+switch: _omnirush-bump _blocklist-bump
     sudo nixos-rebuild switch --flake .#{{host}} --no-update-lock-file
 
 # Activate without adding a bootloader entry (safe to try things)
-test: _omnirush-bump
+test: _omnirush-bump _blocklist-bump
     sudo nixos-rebuild test --flake .#{{host}} --no-update-lock-file
 
 # Build only — no activation
-build: _omnirush-bump
+build: _omnirush-bump _blocklist-bump
     nixos-rebuild build --flake .#{{host}} --no-update-lock-file
 
 # The compositors are NOT here — they are greeter sessions, pick them at login.
@@ -214,6 +215,36 @@ update-omnirush:
 # Show what a bump would do without writing, for when latest looks wrong
 omnirush-check:
     python3 tools/bump-omnirush.py --check
+
+# ── The blocklists, which age by the hour ─────────────────────────────────
+#
+# packages/blocklists.nix pins three Hagezi lists by content hash, and upstream
+# rebuilds them several times a day. Same rule as the OmniRush pins and the
+# same reason: a pure flake cannot name a moving target at eval time, so the
+# recipe that rebuilds is the recipe that moves the pin.
+#
+# The difference is what a stale pin costs. A stale OmniRush pin breaks at a
+# deadline; a stale blocklist pin just blocks yesterday's domains — the adult
+# sites do not move, the malware ones do. So the warning this bump prints when
+# it cannot reach the network is worth ignoring, and the pin is worth reading
+# when something you did not expect stops resolving.
+#
+# The lists are ~15 MB of download per rebuild. If that ever matters, the honest
+# answer is `just switch` without the bump (it is a normal `nixos-rebuild` line
+# inside the recipe) rather than dropping the refresh.
+
+# Private: a dependency of switch/build/test, not something to type
+_blocklist-bump:
+    @python3 tools/bump-blocklists.py || echo "warning: could not bump the blocklists — this build blocks the domains from the last successful bump. See 'just update-blocklists'."
+
+# Move the adult and malware blocklist pins to upstream's current contents
+update-blocklists:
+    python3 tools/bump-blocklists.py
+    @git diff --stat packages/blocklists.nix
+
+# Show what a blocklist bump would do without writing
+blocklists-check:
+    python3 tools/bump-blocklists.py --check
 
 # The version in the comment beside `llm-agents.opencode2` goes stale the day
 # after it is written, and there is no other way to see what you are running

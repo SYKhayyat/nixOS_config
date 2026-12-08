@@ -2,7 +2,7 @@
 #
 # NetworkManager, DNS, the firewall, sshd — one feature, one file, so `focus`
 # can decline the whole stack by not importing it.
-_:
+{ pkgs, ... }:
 
 let
   # ── Distraction block, enforced at DNS ───────────────────────────────────
@@ -19,6 +19,22 @@ let
   # Google CDNs YouTube needs (googlevideo, ytimg, gstatic, googleapis) — that
   # is the one video site kept; and LinkedIn, Substack, Medium — the "aggressive"
   # fence stops at distraction, not at anything you might actually use.
+  #
+  # ── The list below is one of the block's two halves ─────────────────────
+  #
+  # It is the half a person writes: sites you can name, each with the reason it
+  # is here. The other half is 555,000 adult and malware domains that nobody
+  # can name, fetched from Hagezi's published lists and pinned in
+  # ../../packages/blocklists.nix — see `conf-file` below. Curation is why both
+  # exist: the upstream lists catch what you would stumble onto, this list
+  # catches what you would type.
+  #
+  # Adult sites appear in both on purpose. The upstream NSFW list covers the
+  # long tail; the entries below are the mainstream ones, so that the answer to
+  # "is it blocked?" is a `grep` in this file rather than a 100k-line upstream
+  # list — and so a site the list happens to miss can be closed here in one line
+  # (spankbang.porn was exactly that: its mirror was covered, the domain was
+  # not).
   blockedSites = [
     # Reddit — the one that started all this
     "reddit.com"
@@ -82,9 +98,55 @@ let
     # Video (YouTube is the exception and is kept)
     "twitch.tv"
     "netflix.com"
-  ];
-in
 
+    # Adult — the mainstream tail of the upstream NSFW list. Kept here so the
+    # set is visible and greppable, not because the list misses these.
+    "pornhub.com"
+    "xvideos.com"
+    "xnxx.com"
+    "xhamster.com"
+    "xhamster.desi"
+    "redtube.com"
+    "youporn.com"
+    "spankbang.com"
+    "spankbang.porn" # mirror of spankbang.com; not in the upstream list
+    "beeg.com"
+    "motherless.com"
+    "eporner.com"
+    "hqporner.com"
+    "txxx.com"
+    "tnaflix.com"
+    "thumbzilla.com"
+    "tube8.com"
+    "4tube.com"
+    "porntrex.com"
+    "porn300.com"
+    "porn.com"
+    "sex.com"
+    "onlyfans.com"
+    "fanvue.com"
+    "fapello.com"
+    "erome.com"
+    "chaturbate.com"
+    "stripchat.com"
+    "livejasmin.com"
+    "bongacams.com"
+    "cam4.com"
+    "brazzers.com"
+    "realitykings.com"
+    "bangbros.com"
+    "hanime.tv"
+    "nhentai.net"
+    "e621.net"
+    "gelbooru.com"
+    "rule34.xxx"
+  ];
+
+  # The other half: adult + malware domains from Hagezi, consumed as the
+  # `local=/domain/` fragment that package builds (and self-checks with
+  # `dnsmasq --test`), so a bad list fails a build rather than a boot.
+  blocklists = pkgs.callPackage ../../packages/blocklists.nix { };
+in
 
 {
   networking.networkmanager.enable = true;
@@ -118,6 +180,15 @@ in
     enable = true;
     settings = {
       address = map (site: "/${site}/") blockedSites;
+
+      # The upstream half, as one file instead of 555,692 settings entries:
+      # `local=/name/` lines for the adult and threat-intel lists pinned in
+      # ../../packages/blocklists.nix. Same wildcard semantics as `address`
+      # above (NXDOMAIN for the name and every subdomain), because blocking
+      # only the names a hosts file spells out leaks `www.pornhub.com` — see
+      # the note in that package. A list because the module already puts the
+      # resolvconf/upstream file in `conf-file`, and dnsmasq reads every one.
+      conf-file = [ "${blocklists.conf}" ];
     };
   };
 

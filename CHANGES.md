@@ -58,6 +58,60 @@ stays.
 
 ---
 
+## 2026-12-08 (w) — the DNS fence blocked what a person had written down, and nothing else
+
+The block in `modules/system/network.nix` was a hand-written list of about 50
+sites: every one of them a site you would have to think of first. That works for
+distraction — you decide reddit.com is the problem, you write it down — and it
+does not work for the two categories where the site is the thing that finds
+you. Adult domains number in the hundreds of thousands and change mirrors
+weekly; malware and phishing domains are registered by the hour. Neither list
+can be written by hand, so neither was on the block at all.
+
+* **The upstream half.** `packages/blocklists.nix` pins three Hagezi lists by
+  the SHA-256 of their contents — Multi PRO (malware, phishing, scam, ad/tracker
+  infrastructure), TIF-medium (threat-intel feeds: C2, malware delivery) and
+  NSFW (adult) — and `network.nix` consumes them as one generated
+  `dnsmasq-blocklist.conf` passed as `conf-file`. 555,692 unique names, one line
+  each, de-duplicated across the three lists.
+* **Why the `dnsmasq/` form and not `hosts/`.** Measured, not assumed: with the
+  hosts-format list converted to exact-name entries, `pornhub.com` answered
+  0.0.0.0 and `www.pornhub.com` resolved to the real site — the `-onlydomains`
+  variants strip every `*.` entry, and browsers ask for `www.` first. Hagezi's
+  `dnsmasq/` files carry each name as `local=/domain/`, which dnsmasq answers
+  NXDOMAIN for the name *and every subdomain*, so `cdn.xvideos.com` dies with
+  the apex it belongs to. A leak on a name the list authors already knew about
+  is the one failure mode worth paying to avoid.
+* **What it costs, measured on this machine.** 45 MB of dnsmasq RSS and 366 ms
+  of startup against 5.5 MB and 4 ms for an empty config; no measurable
+  per-query cost, because dnsmasq hashes the list once at startup and a blocked
+  name answers as fast as any other. Coverage test: 39 of 40 mainstream adult
+  sites blocked including their `www.` and CDN subdomains.
+* **The hand-written half stays, and grew.** The mainstream adult sites are in
+  `blockedSites` anyway, so "is it blocked?" is a `grep` in the module rather
+  than a search through 100,000 upstream lines — and a site the lists miss is
+  closed with one line. `spankbang.porn` is there for exactly that reason: its
+  mirror was blocked by the upstream list and the domain was not.
+* **The pins move on every rebuild.** `tools/bump-blocklists.py` re-fetches the
+  three lists, hashes them and rewrites the pins; `just switch`/`test`/`build`
+  run it first, the same arrangement as the OmniRush pins and for the same
+  reason (a pure flake cannot name a moving target at eval time). It downloads
+  ~15 MB per bump, and a failed fetch warns instead of aborting — a dead network
+  is when you most want to rebuild. `just update-blocklists` moves the pins
+  alone; `just blocklists-check` shows drift without writing.
+* **The list is parsed at build time.** The generated fragment is checked with
+  `dnsmasq --test` inside its own derivation, so an upstream list that ever
+  ships a line dnsmasq cannot read fails a build instead of the next boot.
+
+Not covered, and worth knowing rather than discovering: the block lives in
+`network.nix`, which the `focus` and `study` closures do not import at all —
+they have no dnsmasq and therefore no block, by the same subtraction that gives
+them no NetworkManager. And nothing DNS-based survives an application with its
+own resolver: the Chrome policy sets `DnsOverHttpsMode = "off"` for exactly this
+reason, and that is a browser setting, not a fence.
+
+---
+
 ## 2026-11-19 (v) — the closure could not be built, and the Emacs pin did not reach `elpa/`
 
 What docs/AUDIT.md found, fixed. Its status table has the per-item detail.
