@@ -84,7 +84,6 @@ let
     "mashable.com"
     "buzzfeed.com"
     "vice.com"
-    "ycombinator.com" # Hacker News
     "economist.com"
     "ft.com"
     "time.com"
