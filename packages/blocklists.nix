@@ -34,9 +34,9 @@ let
 
   # Keyed by the file name under `dnsmasq/` above: `pro` is `dnsmasq/pro.txt`.
   hashes = {
-    "pro" = "sha256-gVPJdjBUxrc6OyaNBZj3FQ5xwHdZlAjxBMNhp8b0MNc=";
-    "tif.medium" = "sha256-oen99Oih11RpOzXPYA8JsDhc8Xh2JfLNsEelVWnVHUM=";
-    "nsfw" = "sha256-D9fFtjSMc/1cVR6Deo8wHWnwQcxSCwIiNFMRuitfiQo=";
+    "pro" = "sha256-tZxgba01+eulwm86rwxgNOlNgYTDMDLEwNsY4d/k60k=";
+    "tif.medium" = "sha256-ejMRN2+nBoP+aH+WwKSpxaIpwwVHm6XCwneJUNeI5IY=";
+    "nsfw" = "sha256-fOui6r5Rp3Ib/aBmm67+xj+NDpCfGoqr2i88Y3KnpZE=";
   };
 
   fetch =
