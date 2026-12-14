@@ -123,8 +123,9 @@ prose reference to the package that no longer exists (`neon-cli.nix`,
 `blocklists.nix`, `bump-blocklists.py`, `home/common.nix`, `README.md`,
 `.gitignore`). The blocklist bump keeps the same shape and its own reason.
 
-`docs/AUDIT.md` is left as written: it is a record of a tree at a date, and one
-of its findings cited `packages/omnirush-gui.nix:172`.
+`docs/AUDIT.md` keeps its findings as written — it is a record of a tree at a
+date, and one of them cites `packages/omnirush-gui.nix:172` — with one line
+added at the top saying the package is gone, so nobody chases it.
 
 ---
 

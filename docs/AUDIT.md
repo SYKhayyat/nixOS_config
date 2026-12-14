@@ -8,6 +8,11 @@ problem and the fix. Items about the machine or other repos come at the end, bec
 cannot fix them. The previous audit (2026-11-18, `8346188`) is in git history; its items are checked
 off below.
 
+**Stale since 2026-12-14:** the OmniRush CLI and app are removed from the tree (CHANGES.md entry (x)).
+The findings below that name `packages/omnirush.nix`, `packages/omnirush-gui.nix`,
+`tools/bump-omnirush.py` or `_omnirush-bump` describe the tree as it was on the date above and are
+kept as written; there is nothing to fix in them now.
+
 How much each file was reviewed:
 
 | Depth | Files |
