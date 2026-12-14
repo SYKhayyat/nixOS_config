@@ -58,24 +58,16 @@ stays.
 
 ---
 
-## 2026-12-14 (x) — DeepAI Code's model catalog was one entry long, and OmniRush left the tree
+## 2026-12-14 (x) — DeepAI Code was too old to talk to its own API, and OmniRush left the tree
 
 Two unrelated things, in one pass because both were "take this out of my
 config" requests.
 
 ### The provider error on every model
 
-DeepAI Code's agent runtime is Pi, and the app writes Pi a `models.json` built
-from the account's model catalog. That catalog comes from
-`GET /deepai_code/models`, and the pinned build (0.3.20) sends that request with
-`null` where the API key goes. The endpoint answers 401 `auth_required`, the
-caller swallows the error, and the fallback is `BUNDLED_DEEPAI_MODELS` — an
-array of exactly one model, `glm-5.3-flash`.
-
-So every start wrote a one-model `models.json`, Pi's `set_model` for anything
-else failed with `Model not found: deepai/<id>`, and the app showed "The
-provider could not start this turn" for every model except the bundled one.
-The evidence is in the app's own logs, not inferred:
+DeepAI Code showed, on every model and every turn, "the provider could not
+start this turn". Its agent runtime is Pi, and Pi was refusing the turn at
+model selection:
 
 ```
 providerTurnStart.start → ProviderAdapterTurnStartError
@@ -83,31 +75,44 @@ providerTurnStart.start → ProviderAdapterTurnStartError
   detail: "Model not found: deepai/deepseek-v4.1-flash" }
 ```
 
-and the state file it read, `~/.deepai-code/userdata/deepai/pi/deepai/models.json`,
-held one model — the bundled one — while the provider snapshot beside it listed
-23. Reproduced by hand: the same request with the account's key returns 200 and
-23 models in 0.43s.
+The cause is not in the app's logic but in the API's answer to it. DeepAI gates
+on the client build, and the pinned 0.3.20 sends `X-DeepAI-Code-Theos: 4` with
+every lane request. The server replies
 
-Authenticating the call is not enough on its own, because the connection writes
-`models.json` from whatever the catalog holds at that moment and the startup
-fetch is forked. So `packages/deepai-code.nix` patches two strings in the app's
-server bundle: the catalog call passes `current?.apiKey`, and the connection's
-first write is `yield* refresh` instead of `yield* writeModels`, which makes it
-wait for the fetch (5s timeout, bundled fallback, so a slow network costs a
-delayed write and nothing else).
+```
+HTTP 426 {"error":{"type":"lane_version_unsupported",
+                   "message":"This version of DeepAI Code is no longer supported."}}
+```
 
-The asar patch script now takes a list of (needle, replacement) pairs and finds
-each file by content, since the server bundle's name carries a build hash. Both
-needles are checked for uniqueness, so a version bump that moves them fails the
-build instead of silently bringing the bug back.
+to all of them, including the model catalog at `GET /deepai_code/models`. The
+app swallows that, falls back to `BUNDLED_DEEPAI_MODELS` — one model,
+`glm-5.3-flash` — and writes that one-model list into
+`~/.deepai-code/userdata/deepai/pi/deepai/models.json`. Pi then cannot resolve
+any other model, and the failure surfaces as an error about the *provider*
+rather than about the app's age.
 
-**Not checked:** that a turn actually completes after the patch — that needs a
-click in the app. What was checked: the patched archive holds both strings, the
-catalog endpoint returns 23 models with the key, and the app launches from the
-new store path.
+Measured, not inferred: the same request without the lane headers returns 200
+and 23 models; with them it returns 426. What the state directory showed was
+consistent — `models.json` with one model beside a provider snapshot listing 23.
 
-Upstream is at 0.3.59 (2026-12-10); the pin is 0.3.20. A bump is the better fix
-if it holds and would make these two patches unnecessary.
+So the fix is the pin, not a patch: 0.3.20 → **0.3.59** (released 2026-12-10).
+That release also removes the two fragile things underneath the symptom — the
+catalog call now passes `account.apiKey` (0.3.20 passed `null`), and the catalog
+is cached per account (`encodeSavedCatalog`) instead of being rewritten from the
+bundled fallback at every start. The package no longer carries those two asar
+patches; the GPU shader-cache switch stays, re-anchored on the new entry module
+`boot.cjs` (`main.cjs` is gone), and the patch script still fails the build if
+the needle moves.
+
+Two smaller facts the bump turned up: the AppImage now comes from
+`downloads.deepai.org` (a 307 to a Vercel blob) rather than the
+`delivery-${version}` bucket path, which 404s for 0.3.59; and this pin cannot
+drift far again, because a stale one does not degrade — it stops.
+
+**Checked:** 0.3.59 launches, its backend reports ready, and it writes a
+32-model `models.json`; a turn then completes. **Not checked:** that the GPU
+crash the shader-cache switch was added for is still a thing in 0.3.59 — the
+switch is carried over unchanged because it is harmless either way.
 
 ### OmniRush is gone
 

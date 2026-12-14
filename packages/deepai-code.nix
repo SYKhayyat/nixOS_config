@@ -15,10 +15,11 @@
 #
 #   https://downloads.deepai.org/deepai-code/releases/latest-linux.yml
 #
-# That manifest points at a Vercel blob bucket and names two artefacts:
-# DeepAI-Code-0.3.20-x86_64.AppImage and DeepAI-Code-0.3.20-amd64.deb. The
+# That manifest names two artefacts, an x86_64 AppImage and an amd64 .deb. The
 # AppImage is what is packaged here. The .deb is the same app for Debian
-# derivatives and is not worth a second derivation.
+# derivatives and is not worth a second derivation. Since 0.3.5x the AppImage
+# is served from downloads.deepai.org with a 307 to a Vercel blob; the bucket
+# path with `delivery-${version}` that 0.3.20 used 404s for it.
 #
 # ── Why this is not appimageTools.wrapType2 ─────────────────────────────────
 #
@@ -104,8 +105,9 @@
 # the next, and the launch that crashes is usually not the one that was
 # started by hand.
 #
-# So the switch is injected into the app's entry module instead, which every
-# launch path goes through. The asar is rewritten: one file is patched, every
+# So the switch is injected into the app's entry module instead — boot.cjs
+# since 0.3.5x, main.cjs before that, and either way the one file every launch
+# path goes through. The asar is rewritten: one file is patched, every
 # other file is copied byte for byte, and the header offsets and sizes are
 # recomputed. Electron's asar integrity validation is switched off in this
 # binary (the EnableEmbeddedAsarIntegrityValidation fuse reads 0), so
@@ -115,45 +117,38 @@
 # is deliberate: a version bump that changes the entry module should fail
 # loudly here rather than silently bring the crash back.
 #
-# ── The empty model catalog ───────────────────────────────────────────────
+# ── Why this pin has to track upstream ────────────────────────────────────
 #
-# DeepAI's agent runtime is Pi, and the app hands Pi a models.json built from
-# the account's model catalog. That catalog is fetched from
-#   GET /deepai_code/models
-# and the call in this build passes `null` where the API key goes:
+# DeepAI's API gates on the client build. The pinned 0.3.20 sent every request
+# with `X-DeepAI-Code-Theos: 4` and got
 #
-#   requestDeepAIJson("/models", null, ...)
+#   HTTP 426 {"error":{"type":"lane_version_unsupported",
+#                      "message":"This version of DeepAI Code is no longer supported."}}
 #
-# The endpoint now answers that request with 401 auth_required, and the
-# caller swallows the error and falls back to BUNDLED_DEEPAI_MODELS — an
-# array of exactly one model, glm-5.3-flash. So every start writes a
-# one-model models.json, Pi's `set_model` for any other model fails with
-# "Model not found: deepai/<id>", and the app shows the turn-1 failure
-# "The provider could not start this turn" for every model except the
-# bundled one. Reproduced by hand: the same request with the account's key
-# returns 200 and 23 models.
+# for every lane call, including the model catalog at GET /deepai_code/models.
+# The app swallowed that, fell back to BUNDLED_DEEPAI_MODELS — one model,
+# glm-5.3-flash — wrote a one-model models.json for Pi, and every turn on every
+# other model died at `set_model` with "Model not found: deepai/<id>". The UI
+# shows that as "the provider could not start this turn", which reads like a
+# network or sign-in problem and is neither.
 #
-# So the call is patched to send the key it already holds in scope (`current`
-# is the DeepAIAccount closure's signed-in account). The rest of the app's
-# DeepAI requests already authenticate this way.
+# Reproduced 2026-12-14 with curl and with node: the same request without the
+# lane headers returns 200 and 23 models, with them it returns 426. The same
+# request with 0.3.59's lane headers is fine.
 #
-# Authenticating it is not enough on its own: the connection writes models.json
-# from whatever the catalog holds *now*, and the startup catalog fetch is forked
-# in the background, so the first write still happens while the catalog is the
-# bundled single entry. The second patch below makes that first write wait for
-# the fetch (`yield* refresh` instead of `yield* writeModels`). The fetch has its
-# own 5s timeout and falls back to the bundled list, so a slow network costs a
-# delayed write, not a broken app.
-#
-# Verified 2026-12-14 against deepai-code 0.3.20 (the pin below) and the live
-# API. Upstream is at 0.3.59 by then; a bump may make this patch unnecessary,
-# in which case the needle check below fails the build and the patch goes.
+# 0.3.59 also fixes the two things that made the catalog fragile in 0.3.20:
+# the catalog call now passes `account.apiKey` (it passed null), and the
+# account caches the catalog (`encodeSavedCatalog`) instead of rewriting
+# models.json from a bundled fallback. So the two asar patches this package
+# carried for 0.3.20 are gone, and only the GPU switch below remains.
 #
 # ── Bumping ────────────────────────────────────────────────────────────────
 #
-# `latest-linux.yml` names the current version; the URL below is the one
-# that manifest points at, and the hash is of the AppImage itself. A bump is
-# that version plus a new hash for the same path.
+# `latest-linux.yml` names the current version, and `${version}` goes into the
+# download URL below. Since 0.3.5x the AppImage is served from
+# downloads.deepai.org (a 307 to a Vercel blob) rather than the bucket path
+# with `delivery-${version}` that 0.3.20 used — that old path 404s for 0.3.59.
+# A bump is the version, plus `nix-prefetch-url <url>` for the hash.
 {
   lib,
   pkgs,
@@ -164,11 +159,11 @@
 
 let
   pname = "deepai-code";
-  version = "0.3.20";
+  version = "0.3.59";
 
   src = fetchurl {
-    url = "https://dlwozzovpwsltriq.public.blob.vercel-storage.com/deepai-code/releases/delivery-${version}/DeepAI-Code-${version}-x86_64.AppImage";
-    hash = "sha256-8GEcTttQ0DvZx3hCKyZ6yHmqiSESXi8SPZsf8FPhuos=";
+    url = "https://downloads.deepai.org/deepai-code/releases/DeepAI-Code-${version}-x86_64.AppImage";
+    sha256 = "1s9l4fg2364cdr4daxms9lsmcg03lsgb4p27l67i19z77k3zbc2j";
   };
 
   # Libraries the Electron binary, its helper executables and its native
@@ -256,22 +251,12 @@ let
     # the server bundle's name carries a build hash that moves every release.
     PATCHES = [
         (
-            b"electron = __toESM(electron, 1);\n"
-            b"let node_path",
-            b"electron = __toESM(electron, 1);\n"
-            b"try { (electron.app || require(\"electron\").app).commandLine"
-            b".appendSwitch(\"disable-gpu-shader-disk-cache\"); } catch (e) {}\n"
-            b"let node_path",
-        ),
-        (
-            b'requestDeepAIJson("/models", null,',
-            b'requestDeepAIJson("/models", current?.apiKey ?? null,',
-        ),
-        (
-            b"const refresh = account.refreshModels.pipe(andThen(writeModels));\n"
-            b"\tyield* writeModels;",
-            b"const refresh = account.refreshModels.pipe(andThen(writeModels));\n"
-            b"\tyield* refresh;",
+            b'try {\n\trequire("./errorReporting.cjs");\n} catch {}\n'
+            b'require("./main.cjs");',
+            b'try {\n\trequire("./errorReporting.cjs");\n} catch {}\n'
+            b'try { require("electron").app.commandLine'
+            b'.appendSwitch("disable-gpu-shader-disk-cache"); } catch (e) {}\n'
+            b'require("./main.cjs");',
         ),
     ]
 
