@@ -438,8 +438,6 @@ just build           # nixos-rebuild build --flake .#desktop  (build only, no ac
 just specialisations # list specialisations available for next boot (`study`, `focus`)
 just update          # nix flake update
 just update-opencode # bump opencode and freebuff from the llm-agents input
-just update-omnirush # bump the OmniRush CLI and app (also done by every rebuild)
-just omnirush-check  # what that bump would do, writing nothing
 just lock            # lock a newly added input, and nothing else
 just bootstrap-data  # fetch ~/Documents from Google Drive + GitHub (idempotent)
 just fmt             # nix fmt (nixfmt)
@@ -451,7 +449,7 @@ just gc              # nix-collect-garbage --delete-older-than 14d
 just bundle          # dump all *.nix into combined.txt (e.g. to paste)
 ```
 
-`just switch`, `just test` and `just build` each refresh the two OmniRush pins
+`just switch`, `just test` and `just build` each refresh the blocklist pins
 before they rebuild, and so do `nrs` and `nrt`. That is what "always on the
 latest" can mean here: a pure flake cannot resolve a moving target at eval
 time, so the rebuild command moves the pin instead — the version still lands in

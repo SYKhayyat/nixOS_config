@@ -15,12 +15,12 @@
 # consumer on the machine. The attribute is `neon-cli`; the binary keeps the
 # name you actually type.
 #
-# ── Why buildNpmPackage, and not the omnirush two-fetchurl shape ──────────
+# ── Why buildNpmPackage, and not a two-fetchurl derivation ───────────────
 #
-# omnirush (see omnirush.nix) has an empty `dependencies` list, so there was no
-# tree for npm to resolve and a lockfile would have been a second copy of two
-# URLs. `neon` is the opposite: 35 runtime dependencies behind a lockfile. That
-# is exactly the case buildNpmPackage exists for.
+# A package whose tarball has an empty `dependencies` list needs no resolution
+# and no lockfile — two fetchurl calls would do. `neon` is the opposite: 35
+# runtime dependencies behind a lockfile. That is exactly the case
+# buildNpmPackage exists for.
 #
 # Bump: change the dependency range in ./neon-cli/package.json, run
 # `npm install --package-lock-only` in that directory, then
@@ -48,7 +48,7 @@ buildNpmPackage rec {
   # Each CLI keeps its dependency tree under its own `lib/<pname>/`, NOT under
   # npm's `lib/node_modules`.
   #
-  # npm's global layout is what clixad and omnirush use, and it is wrong for a
+  # npm's global layout is what clixad uses, and it is wrong for a
   # set of packages that share dependencies: home-manager's single buildEnv saw
   # neon-cli and ob1 both provide `lib/node_modules/strip-ansi/index.d.ts` and
   # failed the whole profile. Measured, not predicted — `pkgs.buildEnv` over

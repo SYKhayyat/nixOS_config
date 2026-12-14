@@ -25,6 +25,6 @@ rclone.conf
 # Agent state
 .freebuff/
 
-# Python bytecode (tools/bump-omnirush.py is run by every rebuild)
+# Python bytecode (tools/bump-blocklists.py is run by every rebuild)
 __pycache__/
 *.pyc

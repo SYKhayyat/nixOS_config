@@ -18,21 +18,20 @@ default:
 # nixos-rebuild does not parse this flag itself; it forwards what it does not
 # recognise to `nix build`.
 #
-# The other things these recipes may touch are the OmniRush pins in
-# packages/omnirush*.nix and the blocklist pins in packages/blocklists.nix, and
-# that is deliberate — see `_omnirush-bump` and `_blocklist-bump` below for why
-# the refresh lives here and not in the flake.
+# The other thing these recipes may touch is the blocklist pins in
+# packages/blocklists.nix, and that is deliberate — see `_blocklist-bump`
+# below for why the refresh lives here and not in the flake.
 
 # Rebuild and switch the running system
-switch: _omnirush-bump _blocklist-bump
+switch: _blocklist-bump
     sudo nixos-rebuild switch --flake .#{{host}} --no-update-lock-file
 
 # Activate without adding a bootloader entry (safe to try things)
-test: _omnirush-bump _blocklist-bump
+test: _blocklist-bump
     sudo nixos-rebuild test --flake .#{{host}} --no-update-lock-file
 
 # Build only — no activation
-build: _omnirush-bump _blocklist-bump
+build: _blocklist-bump
     nixos-rebuild build --flake .#{{host}} --no-update-lock-file
 
 # The compositors are NOT here — they are greeter sessions, pick them at login.
@@ -158,76 +157,16 @@ update-emacs:
     nix flake update emacsConfigs
     @git diff --stat flake.lock
 
-# OmniRush is the third non-nixpkgs package, and the only one whose update is
-# not a `nix flake update` away: both of its halves are local derivations
-# carrying a hand-pinned version, URL and SRI hash, so a bump is six edits.
-# Upstream releases faster than that can be done by hand — the GUI went
-# 3.3.3 → 3.4.1 in two days — and past its deadline the gateway answers model
-# requests with HTTP 426, so falling behind is not a slow drift but a stop.
-#
-# The hashes are read, never computed: npm's `dist.integrity` is the digest Nix
-# checks, and the GUI publishes a SHA256SUMS.txt. See tools/bump-omnirush.py.
-#
-# The two halves version independently (app 3.x on GitHub, CLI 2.x on npm), so
-# `--version` would pin both to the same number; `just update-omnirush` sends
-# each to its own `latest` instead, which is almost always what is wanted.
-#
-# And every rebuild moves them, which is the whole point of the next recipe.
-
-# ── Why "latest on rebuild" is a recipe and not a line in flake.nix ─────────
-#
-# The request is "every time I rebuild I should get the latest one", and in a
-# pure flake that cannot be written down. Naming a moving target at eval time
-# needs the content's hash before you have the content:
-#
-#   $ nix eval .#v        # v = builtins.fetchurl { url = ".../omnirush/latest"; }
-#   error: in pure evaluation mode, 'fetchurl' requires a 'sha256' argument
-#
-# Two ways around it, both worse than the command they replace:
-#
-#   --impure     every recipe that reads the flake needs the flag, forever,
-#                including CI, and the pin stops being a fact in the tree.
-#   IFD          a curl derivation read during eval. Every `nix eval` becomes a
-#                network fetch, `--offline` and the study airgap stop working,
-#                and a hash cannot be checked against anything.
-#
-# What the pin buys is the thing worth having: when upstream ships a broken
-# release or renames the bundle layout again (3.2.x → 3.3.x moved /opt), the
-# build fails and reverting one line un-breaks it. Taking that away to save one
-# command is a bad trade. So the pin stays, and the recipe that rebuilds is the
-# recipe that moves it — the version still lands in git, still shows in
-# `git diff`, and `nixos-rebuild rollback` still returns to a known-good build.
-#
-# A failed bump warns and carries on instead of aborting, because the two
-# causes want opposite answers: a dead network is exactly when you most need to
-# rebuild, and an upstream release that no longer resolves is what
-# `update-omnirush --version` is for.
-
-# Private: a dependency of switch/build/test, not something to type
-_omnirush-bump:
-    @python3 tools/bump-omnirush.py || echo "warning: could not bump omnirush — this build is stale by however far upstream moved. See 'just update-omnirush'."
-
-# Bump the OmniRush CLI and desktop app to their newest upstream releases
-update-omnirush:
-    python3 tools/bump-omnirush.py
-    @git diff --stat packages/omnirush.nix packages/omnirush-gui.nix
-
-# Show what a bump would do without writing, for when latest looks wrong
-omnirush-check:
-    python3 tools/bump-omnirush.py --check
-
 # ── The blocklists, which age by the hour ─────────────────────────────────
 #
 # packages/blocklists.nix pins three Hagezi lists by content hash, and upstream
-# rebuilds them several times a day. Same rule as the OmniRush pins and the
-# same reason: a pure flake cannot name a moving target at eval time, so the
-# recipe that rebuilds is the recipe that moves the pin.
+# rebuilds them several times a day. A pure flake cannot name a moving target
+# at eval time, so the recipe that rebuilds is the recipe that moves the pin.
 #
-# The difference is what a stale pin costs. A stale OmniRush pin breaks at a
-# deadline; a stale blocklist pin just blocks yesterday's domains — the adult
-# sites do not move, the malware ones do. So the warning this bump prints when
-# it cannot reach the network is worth ignoring, and the pin is worth reading
-# when something you did not expect stops resolving.
+# What a stale pin costs: a stale blocklist pin just blocks yesterday's
+# domains — the adult sites do not move, the malware ones do. So the warning
+# this bump prints when it cannot reach the network is worth ignoring, and the
+# pin is worth reading when something you did not expect stops resolving.
 #
 # The lists are ~15 MB of download per rebuild. If that ever matters, the honest
 # answer is `just switch` without the bump (it is a normal `nixos-rebuild` line

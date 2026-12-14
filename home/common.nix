@@ -202,7 +202,7 @@ in
   # ── The rebuild aliases are the justfile, not a copy of it ──────────────
   #
   # `nrs`, `nrt` and `nfu` used to spell out what `just switch`, `just test`
-  # and `just update` do — the omnirush bump, `--no-update-lock-file` — and
+  # and `just update` do — the blocklist bump, `--no-update-lock-file` — and
   # each copy was a place for the policy to drift: `nrs` once rewrote
   # flake.lock silently because it lacked the flag the justfile had. Now they
   # call the recipes, so the rule lives in one file. `-f` makes them work from

@@ -72,7 +72,7 @@
     #
     # Not in nixpkgs (checked against the pinned 26.05, 2026-11-14) and upstream
     # ships its own flake with a package and both modules, so this is an input
-    # rather than a local package the way clixad and omnirush are.
+    # rather than a local package the way clixad and otzaria are.
     #
     # `follows nixpkgs` is the reason this costs no second evaluation: upstream
     # pins `nixos-unstable`, and following our branch means its
@@ -112,7 +112,6 @@
         darktableOverlay
         rapidrawOverlay
         clixadOverlay
-        omnirushOverlay
         otzariaOverlay
         deepaiCodeOverlay
         quicklispOverlay
@@ -170,19 +169,6 @@
           '';
           meta.mainProgram = "clixad";
         };
-      };
-      # Omnirush — a terminal coding agent with free daily tokens. Neither in
-      # nixpkgs nor in numtide's llm-agents.nix, so it is a local package:
-      # two npm tarballs unpacked into npm's own layout, wrapped with node.
-      # The argument is the whole explanation of why it is not built the way
-      # clixad above is. See packages/omnirush.nix.
-      omnirushOverlay = final: _prev: {
-        omnirush = final.callPackage ./packages/omnirush.nix { };
-        # The Electron desktop app for the CLI above. Separate package because
-        # the two version independently and ship differently: the CLI is on
-        # npm as a bun/node bundle, the app is a 690 MB Electron tarball on
-        # GitHub releases. See packages/omnirush-gui.nix.
-        omnirush-gui = final.callPackage ./packages/omnirush-gui.nix { };
       };
       # Otzaria (אוצריא) — a Flutter app for the Jewish library, shipped as a
       # prebuilt Linux package. We fetch the app-only .deb and repackage it;

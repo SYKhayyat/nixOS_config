@@ -10,14 +10,13 @@ and malware domains until they move. This is the thing that moves them.
     python3 tools/bump-blocklists.py --check    # what would move, no writes
     python3 tools/bump-blocklists.py --only nsfw
 
-`just switch`, `test` and `build` run this before they rebuild, the same shape
-as tools/bump-omnirush.py: a pure flake cannot name a moving target at eval
-time, so the recipe that rebuilds is the recipe that moves the pin. The hashes
-still land in git and show in `git diff`, and a bad upstream build is undone by
-reverting one line.
+`just switch`, `test` and `build` run this before they rebuild: a pure flake
+cannot name a moving target at eval time, so the recipe that rebuilds is the
+recipe that moves the pin. The hashes still land in git and show in `git
+diff`, and a bad upstream build is undone by reverting one line.
 
-Unlike the OmniRush bump, there is no metadata shortcut to read — the digest IS
-the content — so this downloads the three lists (~15 MB) and hashes them. A
+There is no metadata shortcut to read — the digest IS the content — so this
+downloads the three lists (~15 MB) and hashes them. A
 failed download must not abort a rebuild (a dead network is exactly when you
 want to rebuild), so it exits non-zero and the justfile turns that into a
 warning: the pins stay where they were and the build proceeds.

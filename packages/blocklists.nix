@@ -21,8 +21,8 @@
 # fact recorded in git rather than whatever the network happened to serve on
 # the day of the build. `just switch` / `test` / `build` move the pins before
 # they rebuild (tools/bump-blocklists.py; `just update-blocklists` alone does
-# just the move), because a pure flake cannot name a moving target at eval time
-# — the same reason the OmniRush pins are bumped by the recipe that rebuilds.
+# just the move), because a pure flake cannot name a moving target at eval
+# time.
 #
 # Nothing below the `hashes` attrset is machine-written, and nothing IN it is
 # meant to be edited by hand: run the tool, which rewrites the three hashes and

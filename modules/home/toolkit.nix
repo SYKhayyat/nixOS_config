@@ -137,8 +137,6 @@ let
     neon-cli
     ob1
     free-pi-cli
-    omnirush
-    omnirush-gui
     deepai-code
     otzaria
     gh
