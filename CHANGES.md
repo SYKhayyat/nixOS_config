@@ -58,6 +58,71 @@ stays.
 
 ---
 
+## 2026-12-14 (x) — DeepAI Code's model catalog was one entry long, and OmniRush left the tree
+
+Two unrelated things, in one pass because both were "take this out of my
+config" requests.
+
+### The provider error on every model
+
+DeepAI Code's agent runtime is Pi, and the app writes Pi a `models.json` built
+from the account's model catalog. That catalog comes from
+`GET /deepai_code/models`, and the pinned build (0.3.20) sends that request with
+`null` where the API key goes. The endpoint answers 401 `auth_required`, the
+caller swallows the error, and the fallback is `BUNDLED_DEEPAI_MODELS` — an
+array of exactly one model, `glm-5.3-flash`.
+
+So every start wrote a one-model `models.json`, Pi's `set_model` for anything
+else failed with `Model not found: deepai/<id>`, and the app showed "The
+provider could not start this turn" for every model except the bundled one.
+The evidence is in the app's own logs, not inferred:
+
+```
+providerTurnStart.start → ProviderAdapterTurnStartError
+  driver: pi, cause: PiRpcError { operation: set_model,
+  detail: "Model not found: deepai/deepseek-v4.1-flash" }
+```
+
+and the state file it read, `~/.deepai-code/userdata/deepai/pi/deepai/models.json`,
+held one model — the bundled one — while the provider snapshot beside it listed
+23. Reproduced by hand: the same request with the account's key returns 200 and
+23 models in 0.43s.
+
+Authenticating the call is not enough on its own, because the connection writes
+`models.json` from whatever the catalog holds at that moment and the startup
+fetch is forked. So `packages/deepai-code.nix` patches two strings in the app's
+server bundle: the catalog call passes `current?.apiKey`, and the connection's
+first write is `yield* refresh` instead of `yield* writeModels`, which makes it
+wait for the fetch (5s timeout, bundled fallback, so a slow network costs a
+delayed write and nothing else).
+
+The asar patch script now takes a list of (needle, replacement) pairs and finds
+each file by content, since the server bundle's name carries a build hash. Both
+needles are checked for uniqueness, so a version bump that moves them fails the
+build instead of silently bringing the bug back.
+
+**Not checked:** that a turn actually completes after the patch — that needs a
+click in the app. What was checked: the patched archive holds both strings, the
+catalog endpoint returns 23 models with the key, and the app launches from the
+new store path.
+
+Upstream is at 0.3.59 (2026-12-10); the pin is 0.3.20. A bump is the better fix
+if it holds and would make these two patches unnecessary.
+
+### OmniRush is gone
+
+Asked for, and done whole: `packages/omnirush.nix`, `packages/omnirush-gui.nix`,
+`tools/bump-omnirush.py`, the `omnirushOverlay`, both `toolkit.nix` entries, and
+the `just switch`/`test`/`build` dependency on `_omnirush-bump` — plus every
+prose reference to the package that no longer exists (`neon-cli.nix`,
+`blocklists.nix`, `bump-blocklists.py`, `home/common.nix`, `README.md`,
+`.gitignore`). The blocklist bump keeps the same shape and its own reason.
+
+`docs/AUDIT.md` is left as written: it is a record of a tree at a date, and one
+of its findings cited `packages/omnirush-gui.nix:172`.
+
+---
+
 ## 2026-12-08 (w) — the DNS fence blocked what a person had written down, and nothing else
 
 The block in `modules/system/network.nix` was a hand-written list of about 50

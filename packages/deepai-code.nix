@@ -115,6 +115,40 @@
 # is deliberate: a version bump that changes the entry module should fail
 # loudly here rather than silently bring the crash back.
 #
+# ── The empty model catalog ───────────────────────────────────────────────
+#
+# DeepAI's agent runtime is Pi, and the app hands Pi a models.json built from
+# the account's model catalog. That catalog is fetched from
+#   GET /deepai_code/models
+# and the call in this build passes `null` where the API key goes:
+#
+#   requestDeepAIJson("/models", null, ...)
+#
+# The endpoint now answers that request with 401 auth_required, and the
+# caller swallows the error and falls back to BUNDLED_DEEPAI_MODELS — an
+# array of exactly one model, glm-5.3-flash. So every start writes a
+# one-model models.json, Pi's `set_model` for any other model fails with
+# "Model not found: deepai/<id>", and the app shows the turn-1 failure
+# "The provider could not start this turn" for every model except the
+# bundled one. Reproduced by hand: the same request with the account's key
+# returns 200 and 23 models.
+#
+# So the call is patched to send the key it already holds in scope (`current`
+# is the DeepAIAccount closure's signed-in account). The rest of the app's
+# DeepAI requests already authenticate this way.
+#
+# Authenticating it is not enough on its own: the connection writes models.json
+# from whatever the catalog holds *now*, and the startup catalog fetch is forked
+# in the background, so the first write still happens while the catalog is the
+# bundled single entry. The second patch below makes that first write wait for
+# the fetch (`yield* refresh` instead of `yield* writeModels`). The fetch has its
+# own 5s timeout and falls back to the bundled list, so a slow network costs a
+# delayed write, not a broken app.
+#
+# Verified 2026-12-14 against deepai-code 0.3.20 (the pin below) and the live
+# API. Upstream is at 0.3.59 by then; a bump may make this patch unnecessary,
+# in which case the needle check below fails the build and the patch goes.
+#
 # ── Bumping ────────────────────────────────────────────────────────────────
 #
 # `latest-linux.yml` names the current version; the URL below is the one
@@ -217,18 +251,29 @@ let
     import struct
     import sys
 
-    TARGET = "apps/desktop/dist-electron/main.cjs"
-
-    NEEDLE = (
-        "electron = __toESM(electron, 1);\n"
-        "let node_path"
-    )
-    REPLACEMENT = (
-        "electron = __toESM(electron, 1);\n"
-        "try { (electron.app || require(\"electron\").app).commandLine"
-        ".appendSwitch(\"disable-gpu-shader-disk-cache\"); } catch (e) {}\n"
-        "let node_path"
-    )
+    # (needle, replacement) pairs, each of which must occur exactly once in
+    # the archive. The file is located by its content rather than by name:
+    # the server bundle's name carries a build hash that moves every release.
+    PATCHES = [
+        (
+            b"electron = __toESM(electron, 1);\n"
+            b"let node_path",
+            b"electron = __toESM(electron, 1);\n"
+            b"try { (electron.app || require(\"electron\").app).commandLine"
+            b".appendSwitch(\"disable-gpu-shader-disk-cache\"); } catch (e) {}\n"
+            b"let node_path",
+        ),
+        (
+            b'requestDeepAIJson("/models", null,',
+            b'requestDeepAIJson("/models", current?.apiKey ?? null,',
+        ),
+        (
+            b"const refresh = account.refreshModels.pipe(andThen(writeModels));\n"
+            b"\tyield* writeModels;",
+            b"const refresh = account.refreshModels.pipe(andThen(writeModels));\n"
+            b"\tyield* refresh;",
+        ),
+    ]
 
 
     def align4(n):
@@ -278,45 +323,50 @@ let
         header, data = read_asar(asar)
 
         entries = collect(header)
-        match = [e for p, e in entries if p == TARGET]
-        if not match:
-            sys.exit("patch-asar.py: no such entry: " + TARGET)
-        entry = match[0]
-        if entry.get("unpacked") or "link" in entry:
-            sys.exit("patch-asar.py: entry is not packed: " + TARGET)
 
-        needle = NEEDLE.encode("utf-8")
-        replacement = REPLACEMENT.encode("utf-8")
+        # One pass to find where each needle lives. A needle that has moved,
+        # vanished or been duplicated fails the build here instead of
+        # patching the wrong place, or the right place twice.
+        targets = []
+        for needle, _replacement in PATCHES:
+            hits = []
+            for path, item in entries:
+                if item.get("unpacked") or "link" in item:
+                    continue
+                content = data[int(item["offset"]):int(item["offset"]) + item["size"]]
+                count = content.count(needle)
+                if count:
+                    hits.append((path, count))
+            if len(hits) != 1 or hits[0][1] != 1:
+                sys.exit(
+                    "patch-asar.py: expected exactly one packed file containing "
+                    + repr(needle[:60]) + " once, found " + repr(hits) + "."
+                    " The upstream app changed and this patch needs updating."
+                )
+            targets.append(hits[0][0])
 
         new_data = bytearray()
-        patched = False
         for path, item in entries:
             if item.get("unpacked") or "link" in item:
                 continue
             size = item["size"]
             offset = int(item["offset"])
             content = data[offset:offset + size]
-            if path == TARGET:
-                index = content.find(needle)
-                if index < 0:
-                    sys.exit(
-                        "patch-asar.py: the code to patch is not in " + TARGET + "."
-                        " The upstream app changed and this patch needs updating."
-                    )
-                if content.find(needle, index + 1) >= 0:
-                    sys.exit("patch-asar.py: the code to patch is not unique in " + TARGET + ".")
-                content = content[:index] + replacement + content[index + len(needle):]
-                patched = True
+            changed = False
+            for (needle, replacement), where in zip(PATCHES, targets):
+                if where != path:
+                    continue
+                content = content.replace(needle, replacement, 1)
+                changed = True
+            if changed:
                 integrity = item.get("integrity")
                 if integrity and "sha256" in integrity:
                     digest = hashlib.sha256(content).digest()
                     integrity["sha256"] = base64.b64encode(digest).decode("ascii")
+                print("patch-asar.py: patched " + path)
             item["size"] = len(content)
             item["offset"] = str(len(new_data))
             new_data.extend(content)
-
-        if not patched:
-            sys.exit("patch-asar.py: nothing patched in " + TARGET)
 
         out = rebuild_header_bytes(header) + bytes(new_data)
         tmp = asar + ".new"
@@ -335,7 +385,6 @@ let
             os.replace(tmp, asar)
         finally:
             os.chmod(directory, previous_mode)
-        print("patch-asar.py: patched " + TARGET)
 
 
     if __name__ == "__main__":
