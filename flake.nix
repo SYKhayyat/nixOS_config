@@ -114,6 +114,7 @@
         clixadOverlay
         otzariaOverlay
         deepaiCodeOverlay
+        capyOverlay
         quicklispOverlay
         npmCliOverlay
         vocalinuxOverlay
@@ -184,6 +185,12 @@
       # own electron-builder manifest names. See packages/deepai-code.nix.
       deepaiCodeOverlay = final: _prev: {
         deepai-code = final.callPackage ./packages/deepai-code.nix { };
+      };
+      # Capy — a desktop app for cloud coding agents from Scrapybara. Not in
+      # nixpkgs or llm-agents.nix; ships a Linux AppImage through a redirect
+      # on the download page. See packages/capy.nix.
+      capyOverlay = final: _prev: {
+        capy = final.callPackage ./packages/capy.nix { };
       };
       # Quicklisp — Common Lisp's library installer. `sbcl` is in nixpkgs and
       # goes in toolkit.nix; Quicklisp is not in nixpkgs (checked 2026-10-07),

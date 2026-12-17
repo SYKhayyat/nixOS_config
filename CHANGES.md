@@ -58,6 +58,61 @@ stays.
 
 ---
 
+## 2026-12-17 (y) — Capy, packaged from the AppImage the download page redirects to
+
+Capy (https://capy.ai/download) is Scrapybara's desktop shell for cloud coding
+agents: an Electron 45 app with a workspace UI, a tray, a `capy://` URL handler,
+a `kappu-linux` camera/mic helper and a static `drive-fuse` binary. Not in
+nixpkgs or llm-agents. `packages/capy.nix`, wired through `capyOverlay` and
+`toolkit.nix` beside `deepai-code`.
+
+The download page's Linux link (`/download/linux/x64/appimage`) is a 302 to the
+versioned object `https://downloads.capy.ai/stable/capy-0.12.1-x86_64.AppImage`,
+and `https://downloads.capy.ai/stable/latest-linux.yml` is the electron-builder
+manifest naming the current version (0.12.1, released 2026-12-14) and both the
+AppImage and .deb. Pinned to the versioned URL.
+
+Packaged the same way and for the same reason as `deepai-code`: not
+`appimageTools.wrapType2`. On Linux, `out/main/main.js` writes a `capy://`
+protocol launcher under `$XDG_DATA_HOME/capy/protocols/capy` (a symlink to
+`process.env.APPIMAGE || process.execPath`) and a desktop entry that runs it;
+under bubblewrap that path means nothing outside the sandbox. The payload is
+unpacked into the store and every ELF gets the nix loader and a store RPATH, so
+`process.execPath` works from anywhere.
+
+The updater is disabled by the app's own switch: with `APPIMAGE` unset and no
+`resources/package-type`, `W4` in `main.js` classifies the install as
+`extracted-appimage` (an `AppRun` sits in the payload) and passes
+`externallyManaged: true`, so electron-updater never sets the CloudFront feed
+and logs `Desktop updater disabled: whatever unpacked this install owns it`.
+The launcher deliberately does not export `APPIMAGE`, which would re-enable the
+updater against a read-only store path. Unlike `deepai-code`, no asar patch is
+carried: nothing in this app crashed on launch.
+
+Native pieces: `node-pty`'s prebuilt addon needs `libstdc++.so.6`
+(`gcc.cc.lib`), the sharp addon's original `$ORIGIN/../../sharp-libvips…` RPATH
+is appended rather than replaced so its sibling `libvips-cpp.so` still
+resolves, `kappu-linux` needs `libpulse-simple`/`libpulse` (not shipped in the
+AppImage), and the bundled `usr/lib` (libappindicator3, libnotify, libgconf,
+libXss, libXtst) is kept and patched with `libdbusmenu*`, `dbus-glib` and
+`gdk-pixbuf` added for its dependencies. The bundled Vulkan loader and
+swiftshader ICD are removed so the nix `vulkan-loader` wins, as in
+`deepai-code`.
+
+**Checked:** the package builds; the store binary launches under the KDE
+Wayland session (main, GPU and renderer processes up), creates its tray, and
+registers `x-scheme-handler/capy` pointing at the store binary through
+`~/.local/share/capy/protocols/capy`; `desktop.log` records
+`Desktop updater disabled`; a second launch forwards and exits; a deep link
+through the protocol symlink exits 0. The system was not switched from this
+session (`just switch` still to run). **Not checked:** the cloud drive — the app
+logs `device-drive-client advertised: false, reason: fusermount_missing`
+because it probes only `/usr/bin/fusermount3`, `/bin/fusermount3` and
+`/usr/local/bin/fusermount3` and requires one to be root-setuid, which NixOS
+does not have; and a real sign-in/turn on the service.
+
+---
+
 ## 2026-12-14 (x) — DeepAI Code was too old to talk to its own API, and OmniRush left the tree
 
 Two unrelated things, in one pass because both were "take this out of my

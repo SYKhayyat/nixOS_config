@@ -138,6 +138,7 @@ let
     ob1
     free-pi-cli
     deepai-code
+    capy
     otzaria
     gh
     rclone
