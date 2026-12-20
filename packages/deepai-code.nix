@@ -159,11 +159,11 @@
 
 let
   pname = "deepai-code";
-  version = "0.3.59";
+  version = "0.3.60";
 
   src = fetchurl {
     url = "https://downloads.deepai.org/deepai-code/releases/DeepAI-Code-${version}-x86_64.AppImage";
-    sha256 = "1s9l4fg2364cdr4daxms9lsmcg03lsgb4p27l67i19z77k3zbc2j";
+    sha256 = "0iqsbz23yd1khl6f142jp0sqmqvlpspnikfrlzgqf4i3kdh350w0";
   };
 
   # Libraries the Electron binary, its helper executables and its native
