@@ -2,7 +2,7 @@
 #
 # NetworkManager, DNS, the firewall, sshd — one feature, one file, so `focus`
 # can decline the whole stack by not importing it.
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 let
   # ── Distraction block, enforced at DNS ───────────────────────────────────
@@ -23,8 +23,8 @@ let
   # ── The list below is one of the block's two halves ─────────────────────
   #
   # It is the half a person writes: sites you can name, each with the reason it
-  # is here. The other half is 555,000 adult and malware domains that nobody
-  # can name, fetched from Hagezi's published lists and pinned in
+  # is here. The other half is 836,000 adult, social, proxy and malware domains
+  # that nobody can name, fetched from published lists and pinned in
   # ../../packages/blocklists.nix — see `conf-file` below. Curation is why both
   # exist: the upstream lists catch what you would stumble onto, this list
   # catches what you would type.
@@ -38,6 +38,24 @@ let
   blockedSites = [
     # Reddit — the one that started all this
     "reddit.com"
+    "redd.it"
+    "redditmedia.com"
+    "redditstatic.com"
+    # Reddit under other names: viewers, archives and embed fixers. The Redlib
+    # instances come from packages/blocklists.nix, which refreshes them.
+    "photon-reddit.com"
+    "reveddit.com"
+    "unddit.com"
+    "removeddit.com"
+    "ceddit.com"
+    "pullpush.io"
+    "rxddit.com"
+    "vxreddit.com"
+    "redditp.com"
+    "rdx.overdevs.com"
+    "scrolller.com"
+    "redgifs.com"
+    "saidit.net"
 
     # Social (LinkedIn kept on purpose — jobs/networking)
     "twitter.com"
@@ -47,7 +65,51 @@ let
     "facebook.com"
     "tiktok.com"
     "threads.net"
+    "threads.com"
     "bsky.app"
+    "bsky.social"
+    "fbcdn.net"
+    "cdninstagram.com"
+    "twimg.com"
+    "snapchat.com"
+    "pinterest.com"
+    "vk.com"
+    "discord.com"
+    "discord.gg"
+    "discordapp.com"
+    "mastodon.social"
+    "lemmy.world"
+    "truthsocial.com"
+    "gab.com"
+    "4chan.org"
+    "kick.com"
+    # Embed fixers and viewers for the above
+    "fxtwitter.com"
+    "vxtwitter.com"
+    "fixupx.com"
+    "fixvx.com"
+    "twitterviewer.com"
+    "ddinstagram.com"
+    "imginn.com"
+    "picuki.com"
+
+    # Copies of any page at all, blocked ones included. archive.org itself stays.
+    "web.archive.org"
+    "archive.today"
+    "archive.ph"
+    "archive.is"
+    "archive.li"
+    "archive.vn"
+    "archive.md"
+    "archive.fo"
+    "ghostarchive.org"
+    "translate.goog"
+
+    # Image search that DNS cannot hold to SafeSearch
+    "searx.be"
+    "yandex.com"
+    "yandex.ru"
+    "ya.ru"
 
     # News — all of it, not just front pages
     "cnn.com"
@@ -141,6 +203,67 @@ let
     "rule34.xxx"
   ];
 
+  # Whole TLDs. `address=/xxx/` is the same rule as any other, one label up.
+  # `.social` is almost entirely fediverse instances.
+  blockedTlds = [
+    "xxx"
+    "porn"
+    "adult"
+    "sex"
+    "sexy"
+    "social"
+  ];
+
+  # Mirrors that keep the name and change what is in front of it. dnsmasq takes
+  # a `*` only at the start of a name, so `*reddit.com` is safereddit.com and
+  # every other *reddit.com, registered yet or not. The other shape,
+  # `redlib.example.org`, cannot be written here; see `mirrorFilters` in
+  # ../home/toolkit.nix. No "sex" here on purpose: essex.com, middlesex.edu.
+  blockedWildcards = lib.concatMap (name: map (tld: "*${name}.${tld}") mirrorTlds) [
+    "reddit"
+    "redlib"
+    "nitter"
+    "porn"
+    "porno"
+    "hentai"
+    "xvideos"
+    "xnxx"
+    "xhamster"
+    "rule34"
+  ];
+  mirrorTlds = [
+    "com"
+    "net"
+    "org"
+    "io"
+    "co"
+    "me"
+    "tv"
+    "cc"
+    "to"
+    "app"
+    "site"
+    "xyz"
+    "online"
+    "pro"
+    "club"
+    "info"
+  ];
+
+  # SafeSearch by DNS: the search engines publish an address that serves only
+  # filtered results. Google's is documented as fixed. Bing's and DuckDuckGo's
+  # are what `strict.bing.com` and `safe.duckduckgo.com` resolved to on
+  # 2026-12-21; if either engine stops loading, look that name up again.
+  googleHosts = [
+    "www.google.com"
+    "www.google.co.il"
+    "www.google.co.uk"
+    "www.google.ca"
+  ];
+  googleSafe = "216.239.38.120";
+  bingSafe = "150.171.28.16";
+  duckSafe = "52.149.247.1";
+
   # The other half: adult + malware domains from Hagezi, consumed as the
   # `local=/domain/` fragment that package builds (and self-checks with
   # `dnsmasq --test`), so a bad list fails a build rather than a boot.
@@ -178,10 +301,22 @@ in
   services.dnsmasq = {
     enable = true;
     settings = {
-      address = map (site: "/${site}/") blockedSites;
+      address =
+        map (site: "/${site}/") (blockedSites ++ blockedTlds ++ blockedWildcards)
+        ++ map (host: "/${host}/${googleSafe}") googleHosts
+        ++ [ "/www.bing.com/${bingSafe}" ];
 
-      # The upstream half, as one file instead of 555,692 settings entries:
-      # `local=/name/` lines for the adult and threat-intel lists pinned in
+      # Never ask upstream about the SafeSearch hosts. `address` answers only the
+      # IPv4 question; without this the AAAA and HTTPS ones are forwarded, and
+      # the browser gets the unfiltered engine over IPv6.
+      local = map (host: "/${host}/") (googleHosts ++ [ "www.bing.com" ]);
+
+      # `host-record` and not `address`: this must match the one name, because
+      # DuckDuckGo's other subdomains are different servers.
+      host-record = [ "duckduckgo.com,${duckSafe}" ];
+
+      # The upstream half, as one file instead of 836,000 settings entries:
+      # `local=/name/` lines for the lists pinned in
       # ../../packages/blocklists.nix. Same wildcard semantics as `address`
       # above (NXDOMAIN for the name and every subdomain), because blocking
       # only the names a hosts file spells out leaks `www.pornhub.com` — see
@@ -208,6 +343,12 @@ in
       # DoH off on every profile, set where the UI can read but not casually
       # undo it. "off" = never use Secure DNS.
       DnsOverHttpsMode = "off";
+
+      ForceGoogleSafeSearch = true;
+
+      # Paths, which DNS cannot see. This is Chrome's own filter, because uBlock
+      # Origin above no longer loads there: Chrome dropped Manifest V2.
+      URLBlocklist = [ "youtube.com/shorts" ];
     };
   };
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """tools/bump-blocklists.py — move the DNS blocklist pins to upstream's latest.
 
-packages/blocklists.nix pins three Hagezi lists by the SHA-256 of their
-contents. Upstream rebuilds them several times a day, so the pins are stale
+packages/blocklists.nix pins six Hagezi lists, and LibRedirect's list of
+front-end instances, by the SHA-256 of their contents. Upstream rebuilds them several times a day, so the pins are stale
 the moment they are written, and the machine keeps blocking yesterday's adult
 and malware domains until they move. This is the thing that moves them.
 
-    python3 tools/bump-blocklists.py            # pin all three to current
+    python3 tools/bump-blocklists.py            # pin them all to current
     python3 tools/bump-blocklists.py --check    # what would move, no writes
     python3 tools/bump-blocklists.py --only nsfw
 
@@ -16,7 +16,7 @@ recipe that moves the pin. The hashes still land in git and show in `git
 diff`, and a bad upstream build is undone by reverting one line.
 
 There is no metadata shortcut to read — the digest IS the content — so this
-downloads the three lists (~15 MB) and hashes them. A
+downloads the lists (~16 MB) and hashes them. A
 failed download must not abort a rebuild (a dead network is exactly when you
 want to rebuild), so it exits non-zero and the justfile turns that into a
 warning: the pins stay where they were and the build proceeds.
@@ -37,11 +37,15 @@ import urllib.request
 from pathlib import Path
 
 BASE = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/dnsmasq/"
+# Pins that are not a Hagezi list. Must match the url in packages/blocklists.nix.
+OTHER_URLS = {
+    "libredirect": "https://raw.githubusercontent.com/libredirect/instances/main/data.json",
+}
 PIN_FILE = Path(__file__).resolve().parent.parent / "packages" / "blocklists.nix"
 
 # "pro" = "sha256-...";  — the only lines this tool edits.
 PIN_RE = re.compile(
-    r'(?P<lead>^\s*"(?P<key>[A-Za-z0-9.]+)"\s*=\s*")(?P<hash>sha256-[A-Za-z0-9+/=]+)(?P<tail>";[^\n]*)',
+    r'(?P<lead>^\s*"(?P<key>[A-Za-z0-9.-]+)"\s*=\s*")(?P<hash>sha256-[A-Za-z0-9+/=]+)(?P<tail>";[^\n]*)',
     re.MULTILINE,
 )
 
@@ -79,7 +83,7 @@ def main() -> int:
     replacements = {}
 
     for key in keys:
-        url = f"{BASE}{key}.txt"
+        url = OTHER_URLS.get(key, f"{BASE}{key}.txt")
         try:
             data = fetch(url)
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -93,10 +97,10 @@ def main() -> int:
         if new != old:
             drifted += 1
             replacements[key] = (old, new)
-        print(f"{key:<12} {names:>7} names  {len(data) / 1e6:5.1f} MB  {state}")
+        print(f"{key:<20} {names:>7} names  {len(data) / 1e6:5.1f} MB  {state}")
         if new != old:
-            print(f"{'':<12}   {old}")
-            print(f"{'':<12}-> {new}")
+            print(f"{'':<20}   {old}")
+            print(f"{'':<20}-> {new}")
 
     if not drifted:
         print("\nall pins current")

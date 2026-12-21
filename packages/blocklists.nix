@@ -25,7 +25,7 @@
 # time.
 #
 # Nothing below the `hashes` attrset is machine-written, and nothing IN it is
-# meant to be edited by hand: run the tool, which rewrites the three hashes and
+# meant to be edited by hand: run the tool, which rewrites the hashes and
 # reports what moved.
 { pkgs }:
 
@@ -34,9 +34,13 @@ let
 
   # Keyed by the file name under `dnsmasq/` above: `pro` is `dnsmasq/pro.txt`.
   hashes = {
-    "pro" = "sha256-EY6/df1E4Pe2BOYkQZK0iLi9ecRJcgEwcb/jxMwktLg=";
-    "tif.medium" = "sha256-ZWjzPaTSk9Ia9BbuEI1Y8vl3KM1tSUUo0x2dDrpMoZA=";
-    "nsfw" = "sha256-rHgJ1y58BzG0522yxOD9hmcOinMqgfmkJtXpkJvaZL4=";
+    "pro" = "sha256-y98Us+piiPeWljXwq82vrx0d3FBQ6hsF9qYNGmOTHz8=";
+    "tif.medium" = "sha256-Z/imAGe0wcc8LPqaVngSGaXXcnpHqKKmwj/vzWt1Clk=";
+    "nsfw" = "sha256-Yhiu0HbiqsxhaVAjEqendHXUlW3cHWinQ+POb80atvI=";
+    "social" = "sha256-Yrt+ceNeqzV+zxtP/CSSLgQkswNkJWwasPr6hhtmgzg=";
+    "doh-vpn-proxy-bypass" = "sha256-mHsIc+xUSC/iK583Z2xotl6g4Vf0KAfp81D6knd1ChM=";
+    "nosafesearch" = "sha256-xczzBuc5fyZOKobp1zo5FzclAyBeXSLX4/agIG3nR0s=";
+    "libredirect" = "sha256-T9bd0uOyLXtw4VoZmzEciDQDS1Ytlm/8Nl2Z/q7Oxx4=";
   };
 
   fetch =
@@ -57,36 +61,107 @@ let
   #              laptop that is already covered by the other two lists.
   # `nsfw`       Adult: aggregates the major adult blocklists.
   #
+  # `social`     Social networks, the fediverse (every Mastodon/Lemmy instance it
+  #              knows), and the Redlib and Nitter front-ends.
+  # `doh-vpn-proxy-bypass`
+  #              The ways around a DNS block: DoH resolvers, VPN providers, Tor,
+  #              web proxies. Also blocks tailscale.com and ngrok — see `allowed`.
+  # `nosafesearch`
+  #              Search engines that cannot be held to SafeSearch.
+  #
   # Deliberately NOT here: `ultimate` (also piracy, spam TLDs, smart-TV
-  # telemetry — wider than asked for), `doh` (see the DoH-off setting in
-  # network.nix; a resolving profile is the thing to fix, not a name to block),
-  # and `gambling`/`social` (whatever is blocked by name is in `blockedSites`
-  # already, where it is visible).
+  # telemetry — wider than asked for) and `gambling`.
   sources = [
     (fetch "pro")
     (fetch "tif.medium")
     (fetch "nsfw")
+    (fetch "social")
+    (fetch "doh-vpn-proxy-bypass")
+    (fetch "nosafesearch")
+  ];
+
+  # Names an upstream list blocks and this machine keeps, as an ERE matched
+  # against the whole name or a parent of it. LinkedIn is in `social`, and is
+  # kept for the reason given in network.nix.
+  allowed = "linkedin\\.[a-z.]+|licdn\\.(com|cn)|lnkd\\.in";
+
+  # ── Front-ends ──────────────────────────────────────────────────────────
+  #
+  # A front-end is somebody's server that shows a blocked site under its own
+  # name, so blocking the site does nothing to it. LibRedirect (the browser
+  # extension that sends people to them) publishes the live instances, which
+  # makes its data the best list of what to close. Only front-ends for blocked
+  # sites are taken, plus the metasearch engines, which proxy images from
+  # everywhere with SafeSearch off. The YouTube, Wikipedia and StackOverflow
+  # ones are left alone.
+  libredirect = pkgs.fetchurl {
+    name = "libredirect-instances.json";
+    url = "https://raw.githubusercontent.com/libredirect/instances/main/data.json";
+    hash = hashes.libredirect;
+  };
+
+  frontends = [
+    "redlib"
+    "nitter"
+    "shitter"
+    "proxiTok"
+    "kittygram"
+    "proxigram"
+    "priviblur" # Tumblr
+    "binternet" # Pinterest
+    "painterest"
+    "quetre" # Quora
+    "rimgo" # Imgur
+    "safetwitch"
+    "twineo" # Twitch
+    "neuters" # Reuters
+    "skunkyArt" # DeviantArt
+    "pixivFe"
+    "vixipy"
+    "phantom"
+    "koub"
+    "mezzo" # Tenor
+    "gelbooru-go"
+    "booruview"
+    "searxng"
+    "whoogle"
+    "librey"
+    "degoog"
+    "4get"
   ];
 in
 {
   inherit sources;
 
-  # One dnsmasq config fragment for all three: de-duplicated (the lists overlap
+  # One dnsmasq config fragment for all of them: de-duplicated (the lists overlap
   # heavily), with a header saying what it is, and parsed by dnsmasq itself as
   # part of the build — so a list that ever ships a line dnsmasq cannot read
   # fails here, in a build, and not at the next boot with no DNS.
   #
-  # 555,692 unique names, ~15 MB, ~45 MB of dnsmasq RSS and ~0.36 s of startup
-  # as measured on this machine (2.93). The cost is that one-time index, not
+  # 836,392 unique names and ~72 MB of dnsmasq RSS, as measured on this machine
+  # (2.93) on 2026-12-21. The cost is that one-time index, not
   # per-query: dnsmasq hashes the list once, so a blocked name answers as fast
   # as any other.
   conf = pkgs.runCommand "dnsmasq-blocklist.conf" { } ''
-    grep -h '^local=/' ${builtins.concatStringsSep " " (map toString sources)} \
+    # `// empty`: LibRedirect may drop a front-end, and that is not an error.
+    # Losing nearly all of them is — it means the file changed shape.
+    ${pkgs.jq}/bin/jq -r --argjson want '${builtins.toJSON frontends}' \
+      '.[$want[]].clearnet // empty | .[]' ${libredirect} \
+      | sed -E 's|^[a-z]+://||; s|[/:?#].*$||' \
+      | grep -E '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$' \
+      | sed 's|.*|local=/&/|' > frontends
+    [ "$(wc -l < frontends)" -ge 50 ] || {
+      echo "only $(wc -l < frontends) front-ends found in LibRedirect's data" >&2
+      exit 1
+    }
+
+    grep -h '^local=/' ${builtins.concatStringsSep " " (map toString sources)} frontends \
+      | grep -vE '^local=/([^/]+\.)?(${allowed})/' \
       | sort -u > entries
 
     {
       echo '# Generated by packages/blocklists.nix — do not edit.'
-      echo '# Hagezi Multi PRO + TIF-medium + NSFW, pinned by content hash there.'
+      echo '# Hagezi lists + LibRedirect front-ends, pinned by content hash there.'
       echo "# $(wc -l < entries) names; each answers NXDOMAIN for itself and its subdomains."
       cat entries
     } > $out

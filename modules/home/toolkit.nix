@@ -34,13 +34,20 @@ let
   # `||youtube.com/shorts` matches the shorts feed and every path under it, on
   # youtube.com and m.youtube.com, while leaving /watch, the home page, and
   # music.youtube.com alone — which is the whole reason this cannot be a
-  # dnsmasq entry: it is a path, not a host. Pushed to uBlock as its
-  # `adminSettings.userFilters` ("My filters") by policy below, identically on
-  # Firefox and Chromium, so it is not a per-profile click to reapply.
-  shortsFilters = builtins.concatStringsSep "\n" [
+  # dnsmasq entry: it is a path, not a host. Pushed to uBlock as its "My
+  # filters" by policy below. Firefox only: Chrome no longer runs uBlock
+  # Origin, and blocks Shorts with `URLBlocklist` in ../system/network.nix.
+  shortsFilters = [
     "||youtube.com/shorts"
     "youtube.com##ytd-reel-shelf-renderer" # the Shorts shelves in the feed
     "youtube.com##ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts])"
+  ];
+
+  # Front-ends for blocked sites are nearly always named after the software:
+  # redlib.example.org, nitter.example.net. dnsmasq cannot match the start of a
+  # name, so this catches the instances no list has yet.
+  mirrorFilters = [
+    ''/^https?:\/\/([^\/]+\.)?(redlib|libreddit|teddit|nitter|proxitok|proxigram|kittygram|rimgo|quetre|priviblur|binternet|safetwitch|lemmy|mastodon|pixivfe|searxng?|whoogle)\d*\./$document''
   ];
 
   always = with pkgs; [
@@ -212,22 +219,21 @@ in
     policies = {
       # Install uBlock and keep it installed (force_installed, from AMO).
       ExtensionSettings = {
-        "u0ad0dlnbpafiamejdnhcphjbkeiagm" = {
+        "uBlock0@raymondhill.net" = {
           installation_mode = "force_installed";
-          update_url =
-            "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi";
+          install_url = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi";
         };
       };
 
       # uBlock has no Firefox policy of its own; the portable lever it does read
-      # is `adminSettings` from extension managed storage, which the `3rdParty`
-      # policy hands a managed-storage manifest to. `userFilters` is uBlock's
-      # "My filters" contents — see `shortsFilters` at the top of this file.
+      # is `toOverwrite` from extension managed storage, which the `3rdParty`
+      # policy fills. `filters` replaces uBlock's "My filters", one rule per
+      # element — see `shortsFilters` at the top of this file.
       "3rdParty" = {
         Extensions = {
-          "u0ad0dlnbpafiamejdnhcphjbkeiagm" = {
-            adminSettings = {
-              userFilters = shortsFilters;
+          "uBlock0@raymondhill.net" = {
+            toOverwrite = {
+              filters = shortsFilters ++ mirrorFilters;
             };
           };
         };

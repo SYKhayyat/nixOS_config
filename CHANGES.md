@@ -58,6 +58,29 @@ stays.
 
 ---
 
+## 2026-12-21 (z) — the fence had `reddit.com` in it and not Reddit
+
+`reddit.com` was blocked; `redd.it`, safereddit.com, every Redlib and Nitter
+instance, `threads.com`, Mastodon and Lemmy all resolved.
+
+- **`packages/blocklists.nix`** takes three more Hagezi lists (`social`,
+  `doh-vpn-proxy-bypass`, `nosafesearch`) and LibRedirect's list of live
+  front-end instances, all moved by the same bump. LinkedIn is in `social` and
+  is taken back out by `allowed`.
+- **`network.nix`** gains whole TLDs (`.xxx`, `.porn`, `.social`, ...), leading
+  wildcards (`*reddit.com`), page archives and `translate.goog`, which serve
+  copies of blocked pages, and SafeSearch for Google, Bing and DuckDuckGo.
+  SafeSearch needs the `local=` line as well as the `address=` one: without it
+  the AAAA query was forwarded and IPv6 got the unfiltered engine.
+- **uBlock was not installed in either browser**, so the Shorts block did
+  nothing. The Firefox policy had a made-up extension ID and `update_url` where
+  Firefox reads `install_url`; Chrome no longer runs Manifest V2. Firefox is
+  fixed, and Chrome now blocks Shorts with its own `URLBlocklist`.
+
+Checked by running the generated config on a spare port: 41 names that must be
+blocked, 52 that must not, and 253 front-end instances. The browser policies
+evaluate but have not been seen working in a browser.
+
 ## 2026-12-17 (y) — Capy, packaged from the AppImage the download page redirects to
 
 Capy (https://capy.ai/download) is Scrapybara's desktop shell for cloud coding
