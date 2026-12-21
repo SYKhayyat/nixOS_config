@@ -146,6 +146,7 @@ let
     free-pi-cli
     deepai-code
     capy
+    daex
     otzaria
     gh
     rclone

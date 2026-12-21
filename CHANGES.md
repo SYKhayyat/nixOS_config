@@ -58,6 +58,71 @@ stays.
 
 ---
 
+## 2026-12-21 (aa) — DAEX, packaged from its GitHub release AppImage
+
+DAEX (https://daex.dev) is an Electron 44 desktop app that drives coding agents
+(Claude Agent SDK, Cursor, Droid, Copilot, Codex, opencode) against local
+projects, with a terminal, a bundled CLI (`daex` / `ade`) and voice input. It is
+not in nixpkgs or llm-agents. The release repository is public
+(`arul28/DAEX`), the current tag is `v1.2.150`, and the AppImage's sha256
+matches both `SHA256SUMS` in that release and the copy in `~/Downloads`.
+`packages/daex.nix`, wired through `daexOverlay` and `toolkit.nix` beside
+`deepai-code` and `capy`.
+
+Packaged like `deepai-code` and `capy`, not with `appimageTools.wrapType2`. On
+Linux the app writes a desktop-app record to `~/.daex/runtime/desktop-app.json`
+holding `process.execPath`, `resourcesPath` and `appPath`, and it auto-installs
+its CLI as `~/.local/bin/ade` and `~/.local/bin/daex` — symlinks into
+`resources/ade-cli/bin/ade`, whose wrapper execs `$RESOURCES_DIR/../ade-desktop`
+with `ELECTRON_RUN_AS_NODE=1`. It also runs agents that spawn terminals and
+CLIs, which need the user's real PATH. Under bubblewrap those paths are
+sandbox-only, so the payload is unpacked into the store with the nix loader
+and a store RPATH on every ELF.
+
+The updater is defused by the app's own switch. `main.cjs` computes
+`manualInstallOnly = app.isPackaged && platform === "linux" &&
+!runningAppImagePath()`, where `runningAppImagePath()` is `process.env.APPIMAGE`.
+Without `APPIMAGE` the app records `linuxAppImage: false`, skips auto-apply and
+the signed fast-layer OTA, and only links to a GitHub release for manual
+download. The launcher therefore does NOT export `APPIMAGE`.
+
+Native pieces: `node-pty` and the crsqlite/koffi/ssh2/cpu-features addons need
+`libstdc++.so.6` and `libgcc_s.so.1` (`gcc.cc.lib`); `libsecret` is for
+Electron's safeStorage keyring, `libpulseaudio` for the voice/audio path. The
+bundled `usr/lib` (libappindicator3, libindicator3, libnotify, libgconf-2,
+libXss, libXtst) is kept and patched, with `libdbusmenu*`, `dbus-glib` and
+`gdk-pixbuf` added for its dependencies; the bundled Vulkan loader and
+swiftshader ICD are removed so the nix `vulkan-loader` wins.
+
+One trap cost a build: `resources/native/ade-desktop-driver` and `@cursor`'s
+`rg` are static-PIE executables — a dynamic section with an EMPTY `NEEDED`
+list. `patchelf --print-needed` succeeds on them with no output, and adding an
+RPATH rewrites the image so both segfault on start. The install loop now
+patches only ELFs that report at least one NEEDED entry; both binaries are now
+byte-identical to upstream (`ade-desktop-driver --version` prints
+`linux-0.1.0`, `rg --version` prints `rg 14.1.1-cursor3`). The static
+`transcribe-cli` has no dynamic section and is skipped the same way.
+
+The GUI binary is `ade-desktop`, not `daex`: upstream auto-installs `daex` and
+`ade` into `~/.local/bin` as the CLI on first launch, so naming the package
+wrapper `daex` would make the two disagree. The upstream `ade-desktop` shell
+wrapper and the bundled CLI wrappers had `/usr/bin/env bash` shebangs, which
+are patched.
+
+**Checked:** the package builds; `ELECTRON_RUN_AS_NODE=1 ade-desktop.bin -e ...`
+reports Electron 44.10.1 / Node 24.22.1; `node-pty` loads and spawns `/bin/sh`
+(`pty-ok`); the bundled CLI wrapper prints `ade 1.2.150`; the static driver and
+rg run. A launch under the KDE Wayland session with an isolated HOME started
+the main process, claimed `ade`/`daex` schemes, wrote `desktop-app.json` with
+`linuxAppImage: false` and the store paths, and auto-installed the `ade`/`daex`
+symlinks into `~/.local/bin` pointing into the store. **Not checked:** the
+rendered window and a real sign-in/turn — the isolated launch was terminated
+by its own timeout and the teardown killed the zygote/GPU first, so
+`startupRecovery` logged `window_load_failed`; the system was not switched from
+this session (`just switch` still to run).
+
+---
+
 ## 2026-12-21 (z) — the fence had `reddit.com` in it and not Reddit
 
 `reddit.com` was blocked; `redd.it`, safereddit.com, every Redlib and Nitter

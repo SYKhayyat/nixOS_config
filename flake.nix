@@ -115,6 +115,7 @@
         otzariaOverlay
         deepaiCodeOverlay
         capyOverlay
+        daexOverlay
         quicklispOverlay
         npmCliOverlay
         vocalinuxOverlay
@@ -191,6 +192,12 @@
       # on the download page. See packages/capy.nix.
       capyOverlay = final: _prev: {
         capy = final.callPackage ./packages/capy.nix { };
+      };
+      # DAEX — an Electron desktop app for coding agents from Arul Sharma.
+      # Not in nixpkgs or llm-agents.nix; Linux AppImage from GitHub releases.
+      # See packages/daex.nix.
+      daexOverlay = final: _prev: {
+        daex = final.callPackage ./packages/daex.nix { };
       };
       # Quicklisp — Common Lisp's library installer. `sbcl` is in nixpkgs and
       # goes in toolkit.nix; Quicklisp is not in nixpkgs (checked 2026-10-07),
