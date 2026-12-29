@@ -235,6 +235,10 @@ stdenvNoCC.mkDerivation {
     # Files that are not dynamic ELF (the statically linked drive-fuse, the
     # data files) fail --print-needed and are left alone.
     while IFS= read -r -d "" elf; do
+      # patchelf corrupts sharp's libvips: growing its header table overwrites
+      # .init, and capy segfaults on load. It is left as shipped; libstdc++
+      # comes from the executable's RPATH.
+      case "$elf" in */libvips-cpp.so*) continue ;; esac
       if patchelf --print-needed "$elf" > /dev/null 2>&1; then
         if patchelf --print-interpreter "$elf" 2> /dev/null | grep -q .; then
           patchelf --set-interpreter "${interp}" "$elf"
