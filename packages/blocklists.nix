@@ -34,13 +34,13 @@ let
 
   # Keyed by the file name under `dnsmasq/` above: `pro` is `dnsmasq/pro.txt`.
   hashes = {
-    "pro" = "sha256-9fq+DF/W30uwYa4rsBEmFtTscot9LV3Qj7sK0R5NxRM=";
-    "tif.medium" = "sha256-rLXqBmFzXYGK62vz4LoONNGDeRVLSq1BmrocrheVm1k=";
-    "nsfw" = "sha256-ZlECiwv3tjRKVBchL39MhqJWGKt2XxaJQwB3YU5+mZU=";
-    "social" = "sha256-Yrt+ceNeqzV+zxtP/CSSLgQkswNkJWwasPr6hhtmgzg=";
-    "doh-vpn-proxy-bypass" = "sha256-hnvj4+IuMlNmDrZfh6ozaBfwnS9GHpixw6x28WPtvww=";
+    "pro" = "sha256-Vc6NxbRHZpS4syHRIqK/CD+MnSvGocuhqUyeQwtWaH0=";
+    "tif.medium" = "sha256-n4v+VBt24uVm25JIhXVwP9z8ZUzRHLAvjOW2v3xxDU8=";
+    "nsfw" = "sha256-J7FvEVkWopQa4EGm2LWg2ROUjcslwdMPwozkdt8TKcE=";
+    "social" = "sha256-xI89MqMVJTmNIs/7oSu/Ol+T49i/tthxfG+CAfm9Gbg=";
+    "doh-vpn-proxy-bypass" = "sha256-UNR4/zoo6vMJwn7ZCPmhfY1vZT6kf677zPoqLAsK03s=";
     "nosafesearch" = "sha256-xczzBuc5fyZOKobp1zo5FzclAyBeXSLX4/agIG3nR0s=";
-    "libredirect" = "sha256-T9bd0uOyLXtw4VoZmzEciDQDS1Ytlm/8Nl2Z/q7Oxx4=";
+    "libredirect" = "sha256-M9BJYgRLVB18S7dSv2QB4LxsVDLh4n/rm32anARyGs4=";
   };
 
   fetch =
