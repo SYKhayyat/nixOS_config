@@ -346,6 +346,9 @@ in
 
       ForceGoogleSafeSearch = true;
 
+      # Keep Chrome off the Intel GPU, which has been hanging under it.
+      HardwareAccelerationModeEnabled = false;
+
       # Paths, which DNS cannot see. This is Chrome's own filter, because uBlock
       # Origin above no longer loads there: Chrome dropped Manifest V2.
       URLBlocklist = [ "youtube.com/shorts" ];

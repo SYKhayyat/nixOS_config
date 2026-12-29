@@ -40,6 +40,23 @@
   # settings go; this is the hardware file.
   hardware.graphics.enable = true;
 
+  # Panel Self Refresh on this Ice Lake i915 has been producing CPU pipe A
+  # FIFO underruns, Atomic update failures, and GPU hangs (kwin/chrome/whisper).
+  # Disable it to stop the display pipe from corrupting during/after resume.
+  boot.kernelParams = [ "i915.enable_psr=0" ];
+
+  # The ELAN0712 touchpad comes back from suspend with malformed HID reports
+  # (i2c_hid_get_input: incomplete report), which libinput turns into phantom
+  # taps, random scrolls, and cursor jumps. Rebind the controller on resume to
+  # reset it cleanly.
+  powerManagement.resumeCommands = ''
+    if [ -e /sys/bus/i2c/drivers/i2c_hid_acpi/i2c-ELAN0712:00 ]; then
+      echo i2c-ELAN0712:00 > /sys/bus/i2c/drivers/i2c_hid_acpi/unbind
+      sleep 1
+      echo i2c-ELAN0712:00 > /sys/bus/i2c/drivers/i2c_hid_acpi/bind
+    fi
+  '';
+
   # Bluetooth moved to ./desktop.nix, next to KDE Connect. It reads like
   # hardware and it is not: `hardware.enableRedistributableFirmware` above is
   # the part that is true of the machine, and it stays. `bluetoothd` and the
