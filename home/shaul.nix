@@ -25,6 +25,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 
@@ -99,6 +100,27 @@ in
   programs.plasma = {
     enable = true;
     overrideConfig = true;
+
+    # PowerDevil owns the lid switch and idle auto-suspend in Plasma (logind's
+    # HandleLidSwitch is overridden by its inhibitor). The WiFi "drop" was
+    # actually a suspend: LidAction=1 and AutoSuspendAction=1 are PowerDevil's
+    # defaults, and it rewrites powerdevilrc at runtime, so the old one-time
+    # seed in a home.activation script kept getting lost. Declare it here so
+    # plasma-manager rewrites all three profiles on every switch.
+    powerdevil = {
+      AC = {
+        whenLaptopLidClosed = "doNothing";
+        autoSuspend.action = "nothing";
+      };
+      battery = {
+        whenLaptopLidClosed = "doNothing";
+        autoSuspend.action = "nothing";
+      };
+      lowBattery = {
+        whenLaptopLidClosed = "doNothing";
+        autoSuspend.action = "nothing";
+      };
+    };
 
     # ── The keyboard, which Plasma had never been told about ────────────────
     #
@@ -246,23 +268,12 @@ in
     command = "${config.shaulos.keys.guidePackage}/bin/keys-guide";
   };
 
-  # PowerDevil rewrites `powerdevilrc` at runtime (every settings change and
-  # power event), so it cannot be a read-only home-manager store symlink the way
-  # `xdg.configFile` makes one: the daemon opens it for writing, follows the
-  # link into the read-only store and fails with EROFS, which takes the whole
-  # home-manager activation down with it. Seed a real, writable file instead —
-  # only when absent, so a later change made in KDE's System Settings is not
-  # clobbered on the next switch.
-  home.activation.powerdevilNoLidSuspend =
-    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      _pd_rc="${config.home.homeDirectory}/.config/powerdevilrc"
-      if [ ! -e "$_pd_rc" ]; then
-        run mkdir -p "${config.home.homeDirectory}/.config"
-        printf '%s\n' \
-          '[AC][SuspendAndShutdown]' 'LidAction=0' "" \
-          '[Battery][SuspendAndShutdown]' 'LidAction=0' "" \
-          '[LowBattery][SuspendAndShutdown]' 'LidAction=0' > "$_pd_rc"
-      fi
+  # plasma-manager rewrites powerdevilrc during configure-plasma, but the
+  # running PowerDevil keeps its old in-memory settings until restarted.
+  home.activation.restartPowerDevil =
+    lib.hm.dag.entryAfter [ "configure-plasma" ] ''
+      export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+      run ${pkgs.systemd}/bin/systemctl --user --no-block try-restart plasma-powerdevil.service || true
     '';
 
   # Applications moved to ../modules/home/toolkit.nix. What was here was an
