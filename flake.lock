@@ -105,11 +105,11 @@
     "emacsConfigs": {
       "flake": false,
       "locked": {
-        "lastModified": 1796949580,
-        "narHash": "sha256-EC5b5voQz0/6PC36Ih0P7bzAeEdR+cXTauwLq8cJREk=",
+        "lastModified": 1798659342,
+        "narHash": "sha256-au6OR9TmjE1fQHALPSPzfM4Ily9IyKn52haDWJJDLFA=",
         "owner": "SYKhayyat",
         "repo": "emacs-configs",
-        "rev": "e74cf5e28733c0e43173d38e5993b1db821da69f",
+        "rev": "f9136dbad442cd01fa3c07fb0177bc754c7d18ec",
         "type": "github"
       },
       "original": {
